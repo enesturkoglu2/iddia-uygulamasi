@@ -15,6 +15,8 @@ Bir kez yapılacaklar:
    ```
    npm.cmd install
    ```
+6. [expo.dev/signup](https://expo.dev/signup) sayfasında ücretsiz bir Expo hesabı aç. Aynı terminalde `npx.cmd expo login` yaz ve açılan tarayıcı sayfasında giriş yap.
+7. iPhone'da Expo Go'yu aç, sağ üstteki hesap simgesine dokun ve **aynı hesapla** giriş yap. iPhone'da bu iki giriş yapılmadan proje açılmaz.
 
 Her denemede:
 
