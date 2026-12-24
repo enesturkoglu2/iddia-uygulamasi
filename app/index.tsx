@@ -1,0 +1,108 @@
+import { useRouter } from 'expo-router';
+import { useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { sharingEnabled } from '../src/config';
+import { claimOf, daysBetween, disagreed, LIMITS, nameOf, statusOf, type StoredBet } from '../src/domain';
+import { perspective, useStore } from '../src/store';
+import { color, font } from '../src/theme';
+import { Button, Field, LinkButton, Pill, Problem, T } from '../src/ui';
+
+function badge(bet: StoredBet, uid: string | null, today: string): [string, string] {
+  const { me, them, iWon } = perspective(bet, uid);
+  switch (statusOf(bet, today)) {
+    case 'waiting':
+      return ['İmza bekleniyor', color.muted];
+    case 'active':
+      return [`${daysBetween(today, bet.date)} gün kaldı`, color.blue];
+    case 'done':
+      return [`${iWon ? 'Kazandın' : 'Kaybettin'}, ${bet.paidAt ? 'ödendi' : 'ödenmedi'}`, iWon ? color.blue : color.red];
+    case 'due':
+      if (disagreed(bet)) return ['Anlaşamadınız', color.red];
+      if (claimOf(bet, me)) return ['Onay bekleniyor', color.muted];
+      if (claimOf(bet, them)) return ['Onayını bekliyor', color.red];
+      return [bet.date === today ? 'Bugün belli oluyor' : 'Sonucu gir', color.red];
+  }
+}
+
+function Welcome() {
+  const { setName } = useStore();
+  const [name, setLocal] = useState('');
+  return (
+    <View style={{ gap: 18, paddingTop: 24 }}>
+      <T kind="title">İddiaya gir, imzala, unutma.</T>
+      <T>Arkadaşınla girdiğin iddiayı buraya yaz. İkiniz de imzalayın, günü gelince hatırlatalım.</T>
+      <Field label="Adın ne?" value={name} onChangeText={setLocal} maxLength={LIMITS.name} autoComplete="given-name" returnKeyType="done"
+        onSubmitEditing={() => { if (name.trim()) setName(name); }} />
+      <Button label="Başla" disabled={!name.trim()} onPress={() => setName(name)} />
+    </View>
+  );
+}
+
+export default function Home() {
+  const { name, uid, bets, today, syncProblem } = useStore();
+  const router = useRouter();
+  const insets = useSafeAreaInsets();
+  const [finished, setFinished] = useState(false);
+
+  const shown = bets
+    .filter((b) => (statusOf(b, today) === 'done') === finished)
+    .sort((x, y) => (finished ? y.date.localeCompare(x.date) : x.date.localeCompare(y.date)));
+
+  return (
+    <ScrollView
+      style={{ backgroundColor: color.pink }}
+      keyboardShouldPersistTaps="handled"
+      contentContainerStyle={[styles.page, { paddingTop: insets.top + 16, paddingBottom: insets.bottom + 32 }]}
+    >
+      <View style={styles.header}>
+        <T accessibilityRole="header" style={{ fontFamily: font.title, fontSize: 36, lineHeight: 42 }}>Sözüm Söz</T>
+        {name ? <Button label="Yeni iddia" onPress={() => router.push('/yeni')} style={{ minHeight: 48 }} /> : null}
+      </View>
+
+      {!name ? <Welcome /> : (
+        <>
+          <View style={{ flexDirection: 'row', gap: 8 }}>
+            <Pill label="Süren" on={!finished} onPress={() => setFinished(false)} />
+            <Pill label="Biten" on={finished} onPress={() => setFinished(true)} />
+          </View>
+          <Problem>{syncProblem}</Problem>
+
+          {shown.length === 0 ? (
+            <View style={{ paddingVertical: 32, gap: 8 }}>
+              <T kind="heading">{finished ? 'Biten iddian yok.' : 'Süren iddian yok.'}</T>
+              <T>{finished ? 'Sonucu kesinleşen iddialar burada durur.' : 'Biri "bak görürsün" dediğinde Yeni iddia düğmesine bas.'}</T>
+            </View>
+          ) : shown.map((bet) => {
+            const [label, tone] = badge(bet, uid, today);
+            const { them } = perspective(bet, uid);
+            return (
+              <Pressable key={bet.id} accessibilityRole="button" style={styles.card}
+                onPress={() => router.push({ pathname: '/iddia/[id]', params: { id: bet.id } })}>
+                <View style={{ padding: 18, paddingBottom: 14, gap: 8 }}>
+                  <T kind="heading">{bet.text}</T>
+                  <T style={{ color: color.muted }}>{bet.stake}</T>
+                </View>
+                <View style={styles.cardFoot}>
+                  <T style={{ flexShrink: 1 }}>{nameOf(bet, them)} ile</T>
+                  <T kind="label" style={{ color: tone }}>{label}</T>
+                </View>
+              </Pressable>
+            );
+          })}
+        </>
+      )}
+      {sharingEnabled ? <LinkButton label="Davet kodun mu var?" onPress={() => router.push('/davet')} /> : null}
+    </ScrollView>
+  );
+}
+
+const styles = StyleSheet.create({
+  page: { flexGrow: 1, paddingHorizontal: 20, gap: 14, width: '100%', maxWidth: 520, alignSelf: 'center' },
+  header: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, justifyContent: 'space-between', alignItems: 'center' },
+  card: { backgroundColor: color.white, borderRadius: 14, borderBottomWidth: 3, borderBottomColor: color.pinkShade },
+  cardFoot: {
+    flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12, paddingHorizontal: 18, paddingTop: 12,
+    paddingBottom: 14, borderTopWidth: 2, borderStyle: 'dashed', borderColor: color.pink,
+  },
+});

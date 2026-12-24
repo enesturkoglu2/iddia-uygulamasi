@@ -1,0 +1,54 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /bets/{id} {
+      function uid() { return request.auth.uid; }
+      function old() { return resource.data; }
+      function next() { return request.resource.data; }
+      function changed() { return next().diff(old()).affectedKeys(); }
+      function text(v, max) { return v is string && v.size() > 0 && v.size() <= max; }
+      function validParty(p) {
+        return p.keys().hasOnly(['name', 'signature', 'signedAt'])
+          && text(p.name, 30) && text(p.signature, 12000) && p.signedAt is int;
+      }
+      function settled() { return old().claimA != null && old().claimA == old().claimB; }
+      function isA() { return uid() == old().members[0]; }
+      function isB() { return old().b != null && uid() == old().members[1]; }
+
+      // İmza bekleyen iddiayı kodu bilen görebilir, imzalanınca yalnızca iki taraf.
+      allow get: if request.auth != null && (old().b == null || uid() in old().members);
+      allow list: if request.auth != null && uid() in old().members;
+
+      allow create: if request.auth != null
+        && id.matches('[A-HJ-NP-Z2-9]{8}')
+        && next().keys().hasOnly(['id', 'text', 'stake', 'date', 'aYes', 'createdAt', 'a', 'b',
+             'friendName', 'claimA', 'claimB', 'paidAt', 'members'])
+        && next().id == id
+        && text(next().text, 80) && text(next().stake, 60) && text(next().friendName, 30)
+        && next().date.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}')
+        && next().aYes is bool && next().createdAt is int
+        && validParty(next().a) && next().b == null
+        && next().claimA == null && next().claimB == null && next().paidAt == null
+        && next().members == [uid()];
+
+      // Arkadaş yalnızca kendi imzasını ekler, iddianın kendisi değişmez.
+      allow update: if request.auth != null && old().b == null && !isA()
+        && changed().hasOnly(['b', 'members'])
+        && validParty(next().b)
+        && next().members == [old().members[0], uid()];
+
+      // Herkes yalnızca kendi adına kazananı söyler; ikisi anlaşınca kilitlenir.
+      allow update: if request.auth != null && old().b != null && !settled()
+        && ((isA() && changed().hasOnly(['claimA']) && next().claimA in ['a', 'b'])
+          || (isB() && changed().hasOnly(['claimB']) && next().claimB in ['a', 'b']));
+
+      // "Ödendi" demek kazananın hakkı.
+      allow update: if request.auth != null && settled() && old().paidAt == null
+        && changed().hasOnly(['paidAt']) && next().paidAt is int
+        && ((isA() && old().claimA == 'a') || (isB() && old().claimA == 'b'));
+
+      allow delete: if request.auth != null && isA() && old().b == null;
+    }
+  }
+}

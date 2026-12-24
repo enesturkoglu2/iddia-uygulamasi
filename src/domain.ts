@@ -1,0 +1,136 @@
+// İddianın kuralları. Ekranlardan ve sunucudan bağımsızdır.
+
+/** a: iddiayı yazan, b: davet edilen arkadaş. */
+export type Side = 'a' | 'b';
+
+export type Party = {
+  name: string;
+  /** 310x150'lik alanda çizilmiş SVG yolu */
+  signature: string;
+  signedAt: number;
+};
+
+export type Bet = {
+  /** Aynı zamanda davet kodudur. */
+  id: string;
+  text: string;
+  stake: string;
+  /** YYYY-MM-DD */
+  date: string;
+  /** İddiayı yazan "olur" mu diyor? Arkadaşı hep tersini söyler. */
+  aYes: boolean;
+  createdAt: number;
+  a: Party;
+  /** Arkadaş imzalayana kadar null. */
+  b: Party | null;
+  friendName: string;
+  /** Her tarafın "kazanan" dediği kişi. İkisi aynı olunca sonuç kesinleşir. */
+  claimA: Side | null;
+  claimB: Side | null;
+  paidAt: number | null;
+  /** Hesap kimlikleri: önce yazan, sonra imzalayan arkadaş. */
+  members: string[];
+};
+
+/** Telefonda tutulan iddia. shared: iki telefon arasında paylaşılıyor mu? */
+export type StoredBet = Bet & { shared: boolean };
+
+export type Status = 'waiting' | 'active' | 'due' | 'done';
+
+export const LIMITS = { text: 80, stake: 60, name: 30, signature: 12000 } as const;
+
+export const other = (side: Side): Side => (side === 'a' ? 'b' : 'a');
+
+export const pad2 = (n: number) => String(n).padStart(2, '0');
+
+export const toIso = (d: Date) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+
+export function fromIso(iso: string): Date {
+  const [y, m, d] = iso.split('-').map(Number);
+  return new Date(y, m - 1, d);
+}
+
+export function addDays(iso: string, days: number): string {
+  const d = fromIso(iso);
+  d.setDate(d.getDate() + days);
+  return toIso(d);
+}
+
+export function daysBetween(from: string, to: string): number {
+  const utc = (iso: string) => {
+    const [y, m, d] = iso.split('-').map(Number);
+    return Date.UTC(y, m - 1, d);
+  };
+  return Math.round((utc(to) - utc(from)) / 86_400_000);
+}
+
+/** İki taraf aynı kişiyi söylediyse kazanan, yoksa null. */
+export const winner = (b: Bet): Side | null => (b.claimA && b.claimA === b.claimB ? b.claimA : null);
+
+export const disagreed = (b: Bet) => !!b.claimA && !!b.claimB && b.claimA !== b.claimB;
+
+export function statusOf(b: Bet, today: string): Status {
+  if (!b.b) return 'waiting';
+  if (winner(b)) return 'done';
+  if (b.claimA || b.claimB || b.date <= today) return 'due';
+  return 'active';
+}
+
+/** Tek telefonda tutulan iddiada telefonun sahibi hep yazan taraftır. */
+export function mySide(b: StoredBet, uid: string | null): Side {
+  return b.shared && b.members[0] !== uid ? 'b' : 'a';
+}
+
+export const nameOf = (b: Bet, side: Side) => (side === 'a' ? b.a.name : (b.b?.name ?? b.friendName));
+
+export const claimOf = (b: Bet, side: Side) => (side === 'a' ? b.claimA : b.claimB);
+
+export type Draft = { text: string; stake: string; friendName: string; date: string; aYes: boolean };
+
+export function draftProblem(d: Draft, today: string): string | null {
+  if (!d.text.trim()) return 'İddianın ne olduğunu yaz.';
+  if (!d.stake.trim()) return 'Neyine girdiğinizi yaz.';
+  if (!d.friendName.trim()) return 'Kiminle iddiaya girdiğini yaz.';
+  if (d.date <= today) return 'Bugünden sonraki bir günü seç.';
+  return null;
+}
+
+// Karışan harf ve rakamlar (I, O, 0, 1) kodda yok.
+const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+export const CODE_LENGTH = 8;
+
+export const codeFromBytes = (bytes: Uint8Array) =>
+  Array.from(bytes.slice(0, CODE_LENGTH), (b) => ALPHABET[b % ALPHABET.length]).join('');
+
+/** Yazılan koddan ya da yapıştırılan davet linkinden kodu çıkarır. */
+export function parseCode(input: string): string | null {
+  const last = input.trim().split(/[?#]/)[0].split('/').filter(Boolean).pop() ?? '';
+  const code = last.replace(/[\s-]/g, '').toUpperCase();
+  return code.length === CODE_LENGTH && [...code].every((c) => ALPHABET.includes(c)) ? code : null;
+}
+
+export type Reminder = { key: string; betId: string; at: Date; title: string; body: string };
+
+const REMINDER_HOUR = 10;
+
+/** Bir hafta kala ve günü gelince, saat 10:00'da. Geçmiş zamanlar elenir. */
+export function remindersFor(bets: StoredBet[], uid: string | null, now: Date): Reminder[] {
+  const today = toIso(now);
+  return bets
+    .filter((b) => statusOf(b, today) !== 'done')
+    .flatMap((b) => {
+      const friend = nameOf(b, other(mySide(b, uid)));
+      const at = (iso: string) => {
+        const d = fromIso(iso);
+        d.setHours(REMINDER_HOUR);
+        return d;
+      };
+      const body = `${b.text}\n${b.stake}`;
+      return [
+        { key: `${b.id}-hafta`, betId: b.id, at: at(addDays(b.date, -7)), title: `${friend} ile iddiana bir hafta kaldı`, body },
+        { key: `${b.id}-gun`, betId: b.id, at: at(b.date), title: `${friend} ile iddianın günü geldi`, body },
+      ];
+    })
+    .filter((r) => r.at > now)
+    .sort((x, y) => x.at.getTime() - y.at.getTime());
+}
