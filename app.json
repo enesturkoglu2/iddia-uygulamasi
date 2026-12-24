@@ -1,8 +1,8 @@
 {
   "expo": {
-    "name": "Sözüm Söz",
+    "name": "Loser Pays",
     "slug": "iddia-uygulamasi",
-    "scheme": "sozumsoz",
+    "scheme": "loserpays",
     "version": "0.1.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
@@ -10,7 +10,7 @@
     "ios": { "supportsTablet": false },
     "android": {
       "adaptiveIcon": {
-        "backgroundColor": "#ffc2d1",
+        "backgroundColor": "#c8102e",
         "foregroundImage": "./assets/android-icon-foreground.png"
       }
     },

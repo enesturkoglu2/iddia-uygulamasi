@@ -5,6 +5,7 @@ import { BetSlip, opinion } from '../../src/BetSlip';
 import { nameOf, other, toIso, winner } from '../../src/domain';
 import { losersOf, outcome, type Group } from '../../src/group';
 import { GroupSlip } from '../../src/GroupSlip';
+import { Logo } from '../../src/Logo';
 import { shareCard } from '../../src/shareCard';
 import { SignatureView } from '../../src/Signature';
 import { useStore } from '../../src/store';
@@ -91,7 +92,7 @@ function CardScreen({ label, value, paid, children }: CardProps) {
       {/* collapsable: Android görünmeyen kutuyu silerse resim çekilemez. */}
       <View ref={card} collapsable={false} style={{ backgroundColor: color.pink }}>
         <View style={{ padding: 20, gap: 16 }}>
-          <T style={{ fontFamily: font.title, fontSize: 24, lineHeight: 30 }}>Sözüm Söz</T>
+          <Logo size={24} />
           {children}
         </View>
         <View style={styles.band}>

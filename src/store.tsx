@@ -11,6 +11,7 @@ import { left, type Group, type Person } from './group';
 import { askPermission, syncReminders } from './notifications';
 import * as remote from './remote';
 
+// Uygulamanın eski adından kalma; değişirse telefonlardaki kayıtlar okunamaz.
 const KEY = 'sozumsoz/v1';
 
 /** Hesaba geçerken üyeliksiz kimlikten taşınacak iddialar. */

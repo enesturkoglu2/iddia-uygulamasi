@@ -5,9 +5,10 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { sharingEnabled } from '../src/config';
 import { claimOf, daysBetween, disagreed, LIMITS, nameOf, statusOf, type StoredBet } from '../src/domain';
 import { canStart, groupStatus, iWonGroup, settledFor, sideClaim, type Group } from '../src/group';
+import { Logo } from '../src/Logo';
 import { Scoreboard } from '../src/Scoreboard';
 import { perspective, useStore } from '../src/store';
-import { color, font } from '../src/theme';
+import { color } from '../src/theme';
 import { Button, Field, LinkButton, Pill, Problem, T } from '../src/ui';
 
 const result = (iWon: boolean, paid: boolean): Badge => [`${iWon ? 'Kazandın' : 'Kaybettin'}, ${paid ? 'ödendi' : 'ödenmedi'}`, iWon ? color.blue : color.red];
@@ -87,7 +88,7 @@ export default function Home() {
       contentContainerStyle={[styles.page, { paddingTop: insets.top + 16, paddingBottom: insets.bottom + 32 }]}
     >
       <View style={styles.header}>
-        <T accessibilityRole="header" style={{ fontFamily: font.title, fontSize: 36, lineHeight: 42 }}>Sözüm Söz</T>
+        <Logo size={30} heading />
         {name ? <Button label="Yeni iddia" onPress={() => router.push('/yeni')} style={{ minHeight: 48 }} /> : null}
       </View>
 

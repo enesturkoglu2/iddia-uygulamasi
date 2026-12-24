@@ -1,6 +1,6 @@
-# Sözüm Söz
+# Loser Pays
 
-Arkadaşlar arasındaki iddiaları kayda geçiren telefon uygulaması. İddiayı yaz, ikiniz de imzalayın, günü gelince uygulama hatırlatsın. Kalabalıksanız grup iddiası açın: herkes linkten "olur" ya da "olmaz" tarafını seçip imzalar. "Sözüm Söz" geçici addır.
+Arkadaşlar arasındaki iddiaları kayda geçiren telefon uygulaması. İddiayı yaz, ikiniz de imzalayın, günü gelince uygulama hatırlatsın. Kalabalıksanız grup iddiası açın: herkes linkten "olur" ya da "olmaz" tarafını seçip imzalar.
 
 ## iPhone'da denemek (Windows bilgisayarla)
 
