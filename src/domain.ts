@@ -1,4 +1,5 @@
 // İddianın kuralları. Ekranlardan ve sunucudan bağımsızdır.
+import { lower } from './turkce';
 
 /** a: iddiayı yazan, b: davet edilen arkadaş. */
 export type Side = 'a' | 'b';
@@ -84,6 +85,38 @@ export function mySide(b: StoredBet, uid: string | null): Side {
 export const nameOf = (b: Bet, side: Side) => (side === 'a' ? b.a.name : (b.b?.name ?? b.friendName));
 
 export const claimOf = (b: Bet, side: Side) => (side === 'a' ? b.claimA : b.claimB);
+
+export type Debt = { bet: StoredBet; friend: string };
+export type Score = {
+  won: number;
+  lost: number;
+  owedToMe: Debt[];
+  iOwe: Debt[];
+  friends: { name: string; won: number; lost: number }[];
+};
+
+// Aynı kişi bir yerde "Mert", başka yerde "mert " yazılmış olabilir.
+const sameName = (name: string) => lower(name.trim().replace(/\s+/g, ' '));
+
+/** Yalnızca iki tarafın da onayladığı sonuçlar sayılır. Borçlar en eskiden yeniye sıralanır. */
+export function scoreboard(bets: StoredBet[], uid: string | null): Score {
+  const score: Score = { won: 0, lost: 0, owedToMe: [], iOwe: [], friends: [] };
+  const friends = new Map<string, Score['friends'][number]>();
+  for (const bet of [...bets].sort((x, y) => x.date.localeCompare(y.date))) {
+    const won = winner(bet);
+    if (!won) continue;
+    const me = mySide(bet, uid);
+    const friend = nameOf(bet, other(me)).trim();
+    const row = friends.get(sameName(friend)) ?? { name: friend, won: 0, lost: 0 };
+    friends.set(sameName(friend), row);
+    const result = won === me ? 'won' : 'lost';
+    score[result]++;
+    row[result]++;
+    if (!bet.paidAt) (won === me ? score.owedToMe : score.iOwe).push({ bet, friend });
+  }
+  score.friends = [...friends.values()].sort((x, y) => y.won + y.lost - (x.won + x.lost) || x.name.localeCompare(y.name, 'tr'));
+  return score;
+}
 
 export type Draft = { text: string; stake: string; friendName: string; date: string; aYes: boolean };
 

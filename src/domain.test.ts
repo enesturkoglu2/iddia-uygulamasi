@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  fingerprint, mergeBackup, addDays, codeFromBytes, daysBetween, disagreed, draftProblem, mySide, parseCode, remindersFor, statusOf, winner,
+  scoreboard, fingerprint, mergeBackup, addDays, codeFromBytes, daysBetween, disagreed, draftProblem, mySide, parseCode, remindersFor, statusOf, winner,
   type StoredBet,
 } from './domain';
 import { dative, formatDate, genitive } from './turkce';
@@ -71,6 +71,25 @@ describe('hatırlatma', () => {
   it('geçmiş zamanı ve biten iddiayı atlar', () => {
     expect(remindersFor([bet({ date: '2027-01-05' })], 'u1', now)).toHaveLength(1);
     expect(remindersFor([bet({ claimA: 'a', claimB: 'a' })], 'u1', now)).toHaveLength(0);
+  });
+});
+
+describe('skor', () => {
+  const done = (id: string, won: 'a' | 'b', over: Partial<StoredBet> = {}) => bet({ id, claimA: won, claimB: won, ...over });
+  it('iki taraftan da doğru sayar, kesinleşmeyeni saymaz', () => {
+    const bets = [done('1', 'a'), done('2', 'b', { paidAt: 5 }), bet({ id: '3', claimA: 'a' }), bet({ id: '4', claimA: 'a', claimB: 'b' })];
+    const enes = scoreboard(bets, 'u1');
+    expect([enes.won, enes.lost, enes.owedToMe.length, enes.iOwe.length]).toEqual([1, 1, 1, 0]);
+    const mert = scoreboard(bets, 'u2');
+    expect([mert.won, mert.lost, mert.owedToMe.length, mert.iOwe.length]).toEqual([1, 1, 0, 1]);
+    expect(mert.iOwe[0].friend).toBe('Enes');
+  });
+  it('aynı arkadaşı farklı yazımla birleştirir, eski borcu önce gösterir', () => {
+    const s = scoreboard([
+      done('1', 'a', { date: '2027-03-01', b: party('Işıl') }), done('2', 'a', { date: '2027-01-01', b: party(' ışıl ') }), done('3', 'b'),
+    ], 'u1');
+    expect(s.friends.map((f) => [f.won, f.lost])).toEqual([[2, 0], [0, 1]]);
+    expect(s.owedToMe.map((d) => d.bet.id)).toEqual(['2', '1']);
   });
 });
 

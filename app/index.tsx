@@ -4,6 +4,7 @@ import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { sharingEnabled } from '../src/config';
 import { claimOf, daysBetween, disagreed, LIMITS, nameOf, statusOf, type StoredBet } from '../src/domain';
+import { Scoreboard } from '../src/Scoreboard';
 import { perspective, useStore } from '../src/store';
 import { color, font } from '../src/theme';
 import { Button, Field, LinkButton, Pill, Problem, T } from '../src/ui';
@@ -43,7 +44,8 @@ export default function Home() {
   const { name, uid, email, bets, today, syncProblem } = useStore();
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const [finished, setFinished] = useState(false);
+  const [tab, setTab] = useState<'open' | 'done' | 'score'>('open');
+  const finished = tab === 'done';
 
   const shown = bets
     .filter((b) => (statusOf(b, today) === 'done') === finished)
@@ -63,12 +65,13 @@ export default function Home() {
       {!name ? <Welcome /> : (
         <>
           <View style={{ flexDirection: 'row', gap: 8 }}>
-            <Pill label="Süren" on={!finished} onPress={() => setFinished(false)} />
-            <Pill label="Biten" on={finished} onPress={() => setFinished(true)} />
+            <Pill label="Süren" on={tab === 'open'} onPress={() => setTab('open')} />
+            <Pill label="Biten" on={finished} onPress={() => setTab('done')} />
+            <Pill label="Skor" on={tab === 'score'} onPress={() => setTab('score')} />
           </View>
           <Problem>{syncProblem}</Problem>
 
-          {shown.length === 0 ? (
+          {tab === 'score' ? <Scoreboard /> : shown.length === 0 ? (
             <View style={{ paddingVertical: 32, gap: 8 }}>
               <T kind="heading">{finished ? 'Biten iddian yok.' : 'Süren iddian yok.'}</T>
               <T>{finished ? 'Sonucu kesinleşen iddialar burada durur.' : 'Biri "bak görürsün" dediğinde Yeni iddia düğmesine bas.'}</T>
