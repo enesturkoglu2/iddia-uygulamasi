@@ -4,12 +4,17 @@ import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { sharingEnabled } from '../src/config';
 import { claimOf, daysBetween, disagreed, LIMITS, nameOf, statusOf, type StoredBet } from '../src/domain';
+import { canStart, groupStatus, iWonGroup, settledFor, sideClaim, type Group } from '../src/group';
 import { Scoreboard } from '../src/Scoreboard';
 import { perspective, useStore } from '../src/store';
 import { color, font } from '../src/theme';
 import { Button, Field, LinkButton, Pill, Problem, T } from '../src/ui';
 
-function badge(bet: StoredBet, uid: string | null, today: string): [string, string] {
+const result = (iWon: boolean, paid: boolean): Badge => [`${iWon ? 'Kazandın' : 'Kaybettin'}, ${paid ? 'ödendi' : 'ödenmedi'}`, iWon ? color.blue : color.red];
+
+type Badge = [label: string, tone: string];
+
+function badge(bet: StoredBet, uid: string | null, today: string): Badge {
   const { me, them, iWon } = perspective(bet, uid);
   switch (statusOf(bet, today)) {
     case 'waiting':
@@ -17,12 +22,28 @@ function badge(bet: StoredBet, uid: string | null, today: string): [string, stri
     case 'active':
       return [`${daysBetween(today, bet.date)} gün kaldı`, color.blue];
     case 'done':
-      return [`${iWon ? 'Kazandın' : 'Kaybettin'}, ${bet.paidAt ? 'ödendi' : 'ödenmedi'}`, iWon ? color.blue : color.red];
+      return result(!!iWon, !!bet.paidAt);
     case 'due':
       if (disagreed(bet)) return ['Anlaşamadınız', color.red];
       if (claimOf(bet, me)) return ['Onay bekleniyor', color.muted];
       if (claimOf(bet, them)) return ['Onayını bekliyor', color.red];
       return [bet.date === today ? 'Bugün belli oluyor' : 'Sonucu gir', color.red];
+  }
+}
+
+function groupBadge(g: Group, uid: string, today: string): Badge {
+  const mine = g.people[uid].yes;
+  switch (groupStatus(g, today)) {
+    case 'waiting':
+      return g.owner === uid && canStart(g) ? ['Başlatmanı bekliyor', color.red] : ['İmzalar toplanıyor', color.muted];
+    case 'active':
+      return [`${daysBetween(today, g.date)} gün kaldı`, color.blue];
+    case 'done':
+      return result(iWonGroup(g, uid), settledFor(g, uid));
+    case 'due':
+      if (sideClaim(g, mine) !== null) return sideClaim(g, !mine) === null ? ['Onay bekleniyor', color.muted] : ['Anlaşamadınız', color.red];
+      if (sideClaim(g, !mine) !== null) return ['Onayınızı bekliyor', color.red];
+      return [g.date === today ? 'Bugün belli oluyor' : 'Sonucu gir', color.red];
   }
 }
 
@@ -41,14 +62,22 @@ function Welcome() {
 }
 
 export default function Home() {
-  const { name, uid, email, bets, today, syncProblem } = useStore();
+  const { name, uid, email, bets, groups, today, syncProblem } = useStore();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const [tab, setTab] = useState<'open' | 'done' | 'score'>('open');
   const finished = tab === 'done';
 
-  const shown = bets
-    .filter((b) => (statusOf(b, today) === 'done') === finished)
+  const all = [
+    ...bets.map((b) => ({
+      ...b, done: statusOf(b, today) === 'done', who: `${nameOf(b, perspective(b, uid).them)} ile`, badge: badge(b, uid, today),
+    })),
+    ...groups.map((g) => ({
+      ...g, done: groupStatus(g, today) === 'done', who: `Grup, ${g.members.length} kişi`, badge: groupBadge(g, uid!, today),
+    })),
+  ];
+  const shown = all
+    .filter((b) => b.done === finished)
     .sort((x, y) => (finished ? y.date.localeCompare(x.date) : x.date.localeCompare(y.date)));
 
   return (
@@ -77,8 +106,7 @@ export default function Home() {
               <T>{finished ? 'Sonucu kesinleşen iddialar burada durur.' : 'Biri "bak görürsün" dediğinde Yeni iddia düğmesine bas.'}</T>
             </View>
           ) : shown.map((bet) => {
-            const [label, tone] = badge(bet, uid, today);
-            const { them } = perspective(bet, uid);
+            const [label, tone] = bet.badge;
             return (
               <Pressable key={bet.id} accessibilityRole="button" style={styles.card}
                 onPress={() => router.push({ pathname: '/iddia/[id]', params: { id: bet.id } })}>
@@ -87,7 +115,7 @@ export default function Home() {
                   <T style={{ color: color.muted }}>{bet.stake}</T>
                 </View>
                 <View style={styles.cardFoot}>
-                  <T style={{ flexShrink: 1 }}>{nameOf(bet, them)} ile</T>
+                  <T style={{ flexShrink: 1 }}>{bet.who}</T>
                   <T kind="label" style={{ color: tone }}>{label}</T>
                 </View>
               </Pressable>
@@ -97,7 +125,7 @@ export default function Home() {
       )}
       {sharingEnabled ? (
         <View style={{ marginTop: 'auto', paddingTop: 16 }}>
-          {email || !bets.length ? null : (
+          {email || !all.length ? null : (
             <View style={styles.tip}>
               <T kind="label">İddiaların kaybolmasın</T>
               <T>Telefonunu değiştirir ya da uygulamayı silersen iddiaların gider. Hesap açarsan geri gelir.</T>
@@ -106,7 +134,7 @@ export default function Home() {
           )}
           <LinkButton label="Davet kodun mu var?" onPress={() => router.push('/davet')} />
           {email ? <LinkButton label="Hesabım" onPress={() => router.push('/hesap')} />
-            : bets.length ? null : <LinkButton label={name ? 'Hesap aç ya da giriş yap' : 'Hesabım var, giriş yap'} onPress={() => router.push('/hesap')} />}
+            : all.length ? null : <LinkButton label={name ? 'Hesap aç ya da giriş yap' : 'Hesabım var, giriş yap'} onPress={() => router.push('/hesap')} />}
         </View>
       ) : null}
     </ScrollView>

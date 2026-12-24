@@ -51,6 +51,18 @@ export function LinkButton({ label, onPress, tone = color.blue }: { label: strin
   );
 }
 
+/** Geri alınamayan işler için: ilk dokunuş yalnızca sorar. */
+export function ConfirmLink({ label, confirm, onConfirm }: { label: string; confirm: string; onConfirm: () => void }) {
+  const [asking, setAsking] = useState(false);
+  if (!asking) return <LinkButton tone={color.red} label={label} onPress={() => setAsking(true)} />;
+  return (
+    <View style={{ flexDirection: 'row', gap: 24 }}>
+      <LinkButton tone={color.red} label={confirm} onPress={onConfirm} />
+      <LinkButton label="Vazgeç" onPress={() => setAsking(false)} />
+    </View>
+  );
+}
+
 export function Pill({ label, on, onPress, square }: { label: string; on: boolean; onPress: () => void; square?: boolean }) {
   return (
     <Pressable

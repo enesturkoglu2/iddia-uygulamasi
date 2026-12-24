@@ -7,11 +7,12 @@ import {
 } from 'firebase/auth';
 import {
   collection, connectFirestoreEmulator, doc, getDoc, getDocsFromServer, getFirestore, onSnapshot, query, runTransaction, where,
-  type Transaction,
+  type DocumentData, type DocumentReference, type Transaction,
 } from 'firebase/firestore';
 import { firebaseConfig, useEmulator } from './config';
 import { createAuth } from './createAuth';
 import type { Bet, Party, Side } from './domain';
+import { joined, MAX_PEOPLE, movedSeat, type Group, type Person } from './group';
 
 function connect() {
   if (!firebaseConfig) throw new Error('Paylaşım henüz kurulmadı.');
@@ -29,6 +30,7 @@ function connect() {
 let connection: ReturnType<typeof connect> | null = null;
 const conn = () => (connection ??= connect());
 const betRef = (id: string) => doc(conn().db, 'bets', id);
+const groupRef = (id: string) => doc(conn().db, 'groups', id);
 
 const TIMEOUT_MS = 12_000;
 
@@ -101,19 +103,31 @@ export const resetPassword = (email: string) => withTimeout(sendPasswordResetEma
 export const allowMove = (from: string, email: string) =>
   write(async (tx) => { tx.set(doc(conn().db, 'handovers', from), { email }); });
 
-/** Bırakılan yeri hesap devralır. */
-export async function moveBet(id: string, from: string, to: string) {
+const denied = (e: unknown) => (e as { code?: string }).code === 'permission-denied';
+
+async function move<B extends { members: string[] }>(ref: DocumentReference, from: string, to: string, seat: (bet: B) => Partial<B>) {
   try {
     await write(async (tx) => {
-      const bet = (await tx.get(betRef(id))).data() as Bet | undefined;
-      // Hesap iddianın öbür tarafıysa kimse kendisiyle iddiaya girmiş olmasın.
+      const bet = (await tx.get(ref)).data() as B | undefined;
+      // Hesap zaten iddianın içindeyse kimse kendisiyle iddiaya girmiş olmasın.
       if (!bet || !bet.members.includes(from) || bet.members.includes(to)) return;
-      tx.update(betRef(id), { members: bet.members.map((m) => (m === from ? to : m)) });
+      tx.update(ref, seat(bet) as DocumentData);
     });
   } catch (e) {
     // Silinmiş ya da zaten taşınmış iddia için tekrar denemeye gerek yok.
-    if ((e as { code?: string }).code !== 'permission-denied') throw e;
+    if (!denied(e)) throw e;
   }
+}
+
+/** Bırakılan yerleri hesap devralır. */
+export async function moveAll(from: string, to: string, bets: string[], groups: string[]) {
+  for (const id of bets) {
+    await move<Bet>(betRef(id), from, to, (b) => ({ members: b.members.map((m) => (m === from ? to : m)) }));
+  }
+  if (!groups.length) return;
+  // Gruplarda kurallar eski kimliği buradan öğrenir.
+  await write(async (tx) => { tx.set(accountRef(to), { movedFrom: from }, { merge: true }); });
+  for (const id of groups) await move<Group>(groupRef(id), from, to, (g) => movedSeat(g, from, to));
 }
 
 const accountRef = (uid: string) => doc(conn().db, 'users', uid);
@@ -128,28 +142,41 @@ export async function readBackup(uid: string): Promise<{ name: string; bets: Bet
 
 export const writeBackup = (uid: string, name: string | null, bets: Bet[], removed: string[]) =>
   write(async (tx) => {
-    if (name) tx.set(accountRef(uid), { name });
+    if (name) tx.set(accountRef(uid), { name }, { merge: true });
     for (const bet of bets) tx.set(backupRef(uid, bet.id), bet);
     for (const id of removed) tx.delete(backupRef(uid, id));
   });
 
-export const watchBets = (uid: string, onBets: (bets: Bet[]) => void, onError: (e: Error) => void) =>
+/** Kişinin içinde olduğu iddiaları izler. */
+const watchMine = <B>(name: string, uid: string, onBets: (bets: B[]) => void, onError: (e: Error) => void) =>
   onSnapshot(
-    query(collection(conn().db, 'bets'), where('members', 'array-contains', uid)),
+    query(collection(conn().db, name), where('members', 'array-contains', uid)),
     // Boş önbellek sonucu, telefondaki kayıtlı listeyi silmesin.
-    (snap) => { if (!snap.metadata.fromCache) onBets(snap.docs.map((d) => d.data() as Bet)); },
+    (snap) => { if (!snap.metadata.fromCache) onBets(snap.docs.map((d) => d.data() as B)); },
     onError,
   );
 
-export async function fetchInvite(id: string): Promise<Bet | null> {
+export const watchBets = (uid: string, onBets: (bets: Bet[]) => void, onError: (e: Error) => void) =>
+  watchMine('bets', uid, onBets, onError);
+
+export const watchGroups = (uid: string, onGroups: (groups: Group[]) => void, onError: (e: Error) => void) =>
+  watchMine('groups', uid, onGroups, onError);
+
+async function read<B>(ref: DocumentReference): Promise<B | null> {
   try {
-    const snap = await withTimeout(getDoc(betRef(id)));
-    return snap.exists() ? (snap.data() as Bet) : null;
+    const snap = await withTimeout(getDoc(ref));
+    return snap.exists() ? (snap.data() as B) : null;
   } catch (e) {
-    // Başkası imzaladıysa kurallar okumaya izin vermez.
-    if ((e as { code?: string }).code === 'permission-denied') return null;
+    // Davet kapandıysa kurallar okumaya izin vermez.
+    if (denied(e)) return null;
     throw e;
   }
+}
+
+/** Kod iki kişilik bir iddianın da grubun da olabilir. */
+export async function fetchInvite(id: string): Promise<{ bet: Bet | null; group: Group | null }> {
+  const [bet, group] = await Promise.all([read<Bet>(betRef(id)), read<Group>(groupRef(id))]);
+  return { bet, group };
 }
 
 export const createBet = (bet: Bet) => write(async (tx) => { tx.set(betRef(bet.id), bet); });
@@ -169,3 +196,31 @@ export const claimWinner = (id: string, side: Side, winner: Side) =>
 export const markPaid = (id: string) => write(async (tx) => { tx.update(betRef(id), { paidAt: Date.now() }); });
 
 export const deleteBet = (id: string) => write(async (tx) => { tx.delete(betRef(id)); });
+
+export const createGroup = (group: Group) => write(async (tx) => { tx.set(groupRef(group.id), group); });
+
+/** Grubun son halini okuyup değiştirir, yeni halini verir. */
+export const changeGroup = (id: string, change: (g: Group) => Partial<Group>) =>
+  write(async (tx) => {
+    const group = (await tx.get(groupRef(id))).data() as Group | undefined;
+    if (!group) throw new Error('Bu iddia silinmiş.');
+    const changes = change(group);
+    tx.update(groupRef(id), changes);
+    return { ...group, ...changes };
+  });
+
+export async function joinGroup(id: string, uid: string, person: Person): Promise<Group> {
+  try {
+    return await changeGroup(id, (g) => {
+      if (g.startedAt) throw new Error(CLOSED);
+      if (g.members.length >= MAX_PEOPLE) throw new Error(`Bu grup doldu, en fazla ${MAX_PEOPLE} kişi girebilir.`);
+      return joined(g, uid, person);
+    });
+  } catch (e) {
+    throw denied(e) ? new Error(CLOSED) : e;
+  }
+}
+
+const CLOSED = 'Bu iddia başladı ya da silindi, artık girilemiyor.';
+
+export const deleteGroup = (id: string) => write(async (tx) => { tx.delete(groupRef(id)); });

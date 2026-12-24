@@ -7,13 +7,14 @@ import {
   codeFromBytes, fingerprint, mergeBackup, mySide, other, remindersFor, toIso, winner,
   type Bet, type Draft, type Side, type StoredBet,
 } from './domain';
+import { left, type Group, type Person } from './group';
 import { askPermission, syncReminders } from './notifications';
 import * as remote from './remote';
 
 const KEY = 'sozumsoz/v1';
 
 /** Hesaba geçerken üyeliksiz kimlikten taşınacak iddialar. */
-type Move = { from: string; ids: string[] };
+type Move = { from: string; ids: string[]; groups?: string[] };
 
 type Saved = {
   name: string;
@@ -21,9 +22,11 @@ type Saved = {
   /** Hesap açılmadıysa null. */
   email: string | null;
   bets: StoredBet[];
+  /** Hepsi ortak yerde durur, bu telefondaki son görülen halidir. */
+  groups: Group[];
   move: Move | null;
 };
-const EMPTY: Saved = { name: '', uid: null, email: null, bets: [], move: null };
+const EMPTY: Saved = { name: '', uid: null, email: null, bets: [], groups: [], move: null };
 
 type Store = Omit<Saved, 'move'> & {
   today: string;
@@ -39,6 +42,13 @@ type Store = Omit<Saved, 'move'> & {
   claim: (id: string, side: Side, won: Side) => Promise<void>;
   pay: (id: string) => Promise<void>;
   remove: (id: string) => Promise<void>;
+  createGroup: (draft: Draft, signature: string) => Promise<string>;
+  joinGroup: (id: string, name: string, yes: boolean, signature: string) => Promise<void>;
+  leaveGroup: (id: string) => Promise<void>;
+  startGroup: (id: string) => Promise<void>;
+  claimGroup: (id: string, happened: boolean) => Promise<void>;
+  payGroup: (id: string, loser: string) => Promise<void>;
+  removeGroup: (id: string) => Promise<void>;
   register: (email: string, password: string) => Promise<void>;
   logIn: (email: string, password: string) => Promise<void>;
   logOut: () => Promise<void>;
@@ -106,7 +116,7 @@ export function StoreProvider({ children, onReady }: { children: ReactNode; onRe
     if (!uid || !email) return;
 
     if (move && move.from !== uid) {
-      for (const id of move.ids) await remote.moveBet(id, move.from, uid);
+      await remote.moveAll(move.from, uid, move.ids, move.groups ?? []);
       change((s) => ({ ...s, move: null }));
     }
 
@@ -148,21 +158,24 @@ export function StoreProvider({ children, onReady }: { children: ReactNode; onRe
     // Kayıtlı kimlik henüz yüklenmemiş olabilir; izinli sorgu için onu bekle.
     remote.signIn().then((current) => {
       if (closed || current !== uid) return;
-      stop = remote.watchBets(uid, (bets) => {
+      const offline = () => setSyncProblem(OFFLINE);
+      const stopBets = remote.watchBets(uid, (bets) => {
         setSyncProblem(null);
         const ids = new Set(bets.map((b) => b.id));
         change((s) => ({
           ...s,
           bets: [...bets.map((b) => ({ ...b, shared: true })), ...s.bets.filter((b) => !b.shared && !ids.has(b.id))],
         }));
-      }, () => setSyncProblem(OFFLINE));
+      }, offline);
+      const stopGroups = remote.watchGroups(uid, (groups) => change((s) => ({ ...s, groups })), offline);
+      stop = () => { stopBets(); stopGroups(); };
     }).catch(() => setSyncProblem(OFFLINE));
     return () => { closed = true; stop(); };
   }, [uid, change]);
 
   useEffect(() => {
     if (!saved) return;
-    syncReminders(remindersFor(saved.bets, saved.uid, new Date()));
+    syncReminders(remindersFor(saved.bets, myGroups(saved), saved.uid, new Date()));
   }, [saved]);
 
   useEffect(() => {
@@ -181,8 +194,15 @@ export function StoreProvider({ children, onReady }: { children: ReactNode; onRe
     const patch = (id: string, p: Partial<Bet>) => put({ ...find(id), ...p });
     const allowReminders = () =>
       askPermission()
-        .then((ok) => { if (ok) syncReminders(remindersFor(latest.current.bets, latest.current.uid, new Date())); })
+        .then((ok) => { if (ok) syncReminders(remindersFor(latest.current.bets, myGroups(latest.current), latest.current.uid, new Date())); })
         .catch((e) => console.warn('Bildirim izni alınamadı', e));
+
+    const putGroup = (group: Group) => change((s) => ({ ...s, groups: [group, ...s.groups.filter((g) => g.id !== group.id)] }));
+    const dropGroup = (id: string) => change((s) => ({ ...s, groups: s.groups.filter((g) => g.id !== id) }));
+    const changeGroup = async (id: string, next: (g: Group, uid: string) => Partial<Group>) => {
+      const uid = await remote.signIn();
+      putGroup(await remote.changeGroup(id, (g) => next(g, uid)));
+    };
 
     return {
       setName: (name: string) => change((s) => ({ ...s, name: name.trim() })),
@@ -241,6 +261,46 @@ export function StoreProvider({ children, onReady }: { children: ReactNode; onRe
         change((s) => ({ ...s, bets: s.bets.filter((b) => b.id !== id) }));
       }),
 
+      createGroup: async (d: Draft, signature: string) => {
+        const owner = await remote.signIn();
+        const createdAt = Date.now();
+        const me: Person = { name: latest.current.name, signature, signedAt: createdAt, yes: d.aYes };
+        const group: Group = {
+          id: codeFromBytes(getRandomBytes(16)), text: d.text.trim(), stake: d.stake.trim(), date: d.date, createdAt, owner,
+          people: { [owner]: me }, members: [owner], startedAt: null, claimYes: null, claimNo: null, paid: {},
+        };
+        await remote.createGroup(group);
+        putGroup(group);
+        allowReminders();
+        return group.id;
+      },
+
+      joinGroup: async (id: string, name: string, yes: boolean, signature: string) => {
+        const uid = await remote.signIn();
+        const group = await remote.joinGroup(id, uid, { name: name.trim(), signature, signedAt: Date.now(), yes });
+        change((s) => ({ ...s, name: s.name || name.trim() }));
+        putGroup(group);
+        allowReminders();
+      },
+
+      leaveGroup: async (id: string) => {
+        const uid = await remote.signIn();
+        await remote.changeGroup(id, (g) => left(g, uid));
+        dropGroup(id);
+      },
+
+      startGroup: (id: string) => changeGroup(id, () => ({ startedAt: Date.now() })),
+
+      claimGroup: (id: string, happened: boolean) =>
+        changeGroup(id, (g, uid) => (g.people[uid].yes ? { claimYes: happened } : { claimNo: happened })),
+
+      payGroup: (id: string, loser: string) => changeGroup(id, (g) => ({ paid: { ...g.paid, [loser]: Date.now() } })),
+
+      removeGroup: async (id: string) => {
+        await remote.deleteGroup(id);
+        dropGroup(id);
+      },
+
       register: async (email: string, password: string) => {
         const user = await remote.register(cleanEmail(email), password);
         change((s) => ({ ...s, ...user }));
@@ -249,9 +309,11 @@ export function StoreProvider({ children, onReady }: { children: ReactNode; onRe
       logIn: async (email: string, password: string) => {
         const from = await remote.signIn();
         const ids = latest.current.bets.filter((b) => b.shared).map((b) => b.id);
-        if (ids.length) await remote.allowMove(from, cleanEmail(email));
+        const groups = myGroups(latest.current).map((g) => g.id);
+        const moving = ids.length + groups.length > 0;
+        if (moving) await remote.allowMove(from, cleanEmail(email));
         // Girişten önce yazılır: uygulama tam o anda kapansa da taşıma sonra tamamlanır.
-        change((s) => ({ ...s, move: ids.length ? { from, ids } : null }));
+        change((s) => ({ ...s, move: moving ? { from, ids, groups } : null }));
         try {
           await remote.logIn(cleanEmail(email), password);
         } catch (e) {
@@ -272,11 +334,14 @@ export function StoreProvider({ children, onReady }: { children: ReactNode; onRe
   }, [change, inOrder, syncAccount]);
 
   const value = useMemo(
-    () => (saved ? { ...saved, ...actions, today, syncProblem, backedUp } : null),
+    () => (saved ? { ...saved, ...actions, groups: myGroups(saved), today, syncProblem, backedUp } : null),
     [saved, actions, today, syncProblem, backedUp],
   );
   return value ? <Context value={value}>{children}</Context> : null;
 }
+
+/** Hesap değişirken liste kısa süre eski kimliğe ait kalabilir; ekranlar yalnızca benim olduğum grupları görür. */
+const myGroups = ({ groups, uid }: Saved) => groups.filter((g) => uid && g.people[uid]);
 
 const OFFLINE = 'İnternete ulaşamadım. Paylaşılan iddialar son haliyle görünüyor.';
 

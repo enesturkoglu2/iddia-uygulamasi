@@ -42,9 +42,14 @@ describe('tarih', () => {
     expect(formatDate('2027-05-31')).toBe('31 Mayıs 2027');
   });
   it('bugünü kabul etmez', () => {
-    const d = { text: 'x', stake: 'y', friendName: 'z', date: '2026-12-24', aYes: true };
+    const d = { text: 'x', stake: 'y', friendName: 'z', date: '2026-12-24', aYes: true, group: false };
     expect(draftProblem(d, '2026-12-24')).toMatch(/Bugünden sonraki/);
     expect(draftProblem({ ...d, date: '2026-12-25' }, '2026-12-24')).toBeNull();
+  });
+  it('gruba ad sormaz', () => {
+    const d = { text: 'x', stake: 'y', friendName: '', date: '2026-12-25', aYes: true, group: false };
+    expect(draftProblem(d, '2026-12-24')).toMatch(/Kiminle/);
+    expect(draftProblem({ ...d, group: true }, '2026-12-24')).toBeNull();
   });
 });
 
@@ -64,13 +69,13 @@ describe('davet kodu', () => {
 describe('hatırlatma', () => {
   const now = new Date(2027, 0, 1, 12);
   it('bir hafta kala ve günü gelince saat 10da', () => {
-    const r = remindersFor([bet()], 'u2', now);
+    const r = remindersFor([bet()], [], 'u2', now);
     expect(r.map((x) => x.at)).toEqual([new Date(2027, 0, 13, 10), new Date(2027, 0, 20, 10)]);
     expect(r[1].title).toBe('Enes ile iddianın günü geldi');
   });
   it('geçmiş zamanı ve biten iddiayı atlar', () => {
-    expect(remindersFor([bet({ date: '2027-01-05' })], 'u1', now)).toHaveLength(1);
-    expect(remindersFor([bet({ claimA: 'a', claimB: 'a' })], 'u1', now)).toHaveLength(0);
+    expect(remindersFor([bet({ date: '2027-01-05' })], [], 'u1', now)).toHaveLength(1);
+    expect(remindersFor([bet({ claimA: 'a', claimB: 'a' })], [], 'u1', now)).toHaveLength(0);
   });
 });
 
@@ -78,16 +83,16 @@ describe('skor', () => {
   const done = (id: string, won: 'a' | 'b', over: Partial<StoredBet> = {}) => bet({ id, claimA: won, claimB: won, ...over });
   it('iki taraftan da doğru sayar, kesinleşmeyeni saymaz', () => {
     const bets = [done('1', 'a'), done('2', 'b', { paidAt: 5 }), bet({ id: '3', claimA: 'a' }), bet({ id: '4', claimA: 'a', claimB: 'b' })];
-    const enes = scoreboard(bets, 'u1');
+    const enes = scoreboard(bets, [], 'u1');
     expect([enes.won, enes.lost, enes.owedToMe.length, enes.iOwe.length]).toEqual([1, 1, 1, 0]);
-    const mert = scoreboard(bets, 'u2');
+    const mert = scoreboard(bets, [], 'u2');
     expect([mert.won, mert.lost, mert.owedToMe.length, mert.iOwe.length]).toEqual([1, 1, 0, 1]);
     expect(mert.iOwe[0].friend).toBe('Enes');
   });
   it('aynı arkadaşı farklı yazımla birleştirir, eski borcu önce gösterir', () => {
     const s = scoreboard([
       done('1', 'a', { date: '2027-03-01', b: party('Işıl') }), done('2', 'a', { date: '2027-01-01', b: party(' ışıl ') }), done('3', 'b'),
-    ], 'u1');
+    ], [], 'u1');
     expect(s.friends.map((f) => [f.won, f.lost])).toEqual([[2, 0], [0, 1]]);
     expect(s.owedToMe.map((d) => d.bet.id)).toEqual(['2', '1']);
   });

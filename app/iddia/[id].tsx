@@ -1,25 +1,29 @@
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
-import { Platform, View } from 'react-native';
+import { View } from 'react-native';
 import { BetSlip, opinion } from '../../src/BetSlip';
 import { sharingEnabled } from '../../src/config';
-import { claimOf, daysBetween, disagreed, nameOf, other, statusOf, type Side, type StoredBet } from '../../src/domain';
+import { Countdown } from '../../src/Countdown';
+import { claimOf, disagreed, nameOf, other, statusOf, type Side, type StoredBet } from '../../src/domain';
+import { GroupScreen } from '../../src/GroupScreen';
 import { shareInvite } from '../../src/invite';
 import { isSigned, NO_INK, SignaturePad, SignatureView, type Ink } from '../../src/Signature';
 import { perspective, useStore } from '../../src/store';
-import { color } from '../../src/theme';
 import { dative, genitive } from '../../src/turkce';
-import { Button, LinkButton, Problem, Screen, T, useTask } from '../../src/ui';
+import { Button, ConfirmLink, LinkButton, Problem, Screen, T, useTask } from '../../src/ui';
 
 const TITLES = { waiting: 'İmza bekleniyor', active: 'İddia sürüyor', due: 'Günü geldi', done: 'Sonuç' };
 
 export default function BetScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
-  const { bets, uid, today, signHere } = useStore();
+  const { bets, groups, uid, today, signHere } = useStore();
   const [friendSigning, setFriendSigning] = useState(false);
   const [ink, setInk] = useState(NO_INK);
   const [drawing, setDrawing] = useState(false);
+
+  const group = groups.find((g) => g.id === id);
+  if (group && uid) return <GroupScreen group={group} uid={uid} />;
 
   const bet = bets.find((b) => b.id === id);
   if (!bet) {
@@ -82,7 +86,6 @@ function Waiting({ bet, friend, onSignHere }: { bet: StoredBet; friend: string; 
   const { invite, remove } = useStore();
   const router = useRouter();
   const { busy, problem, run } = useTask();
-  const [confirming, setConfirming] = useState(false);
 
   const send = () => run(async () => {
     await invite(bet.id);
@@ -102,12 +105,7 @@ function Waiting({ bet, friend, onSignHere }: { bet: StoredBet; friend: string; 
       {bet.shared ? null : (
         <Button tone={sharingEnabled ? 'outline' : 'blue'} label="Yanımda, bu telefonda imzalasın" onPress={onSignHere} />
       )}
-      {confirming ? (
-        <View style={{ flexDirection: 'row', gap: 24 }}>
-          <LinkButton tone={color.red} label="Evet, sil" onPress={() => run(async () => { await remove(bet.id); router.dismissTo('/'); })} />
-          <LinkButton label="Vazgeç" onPress={() => setConfirming(false)} />
-        </View>
-      ) : <LinkButton tone={color.red} label="İddiayı sil" onPress={() => setConfirming(true)} />}
+      <ConfirmLink label="İddiayı sil" confirm="Evet, sil" onConfirm={() => run(async () => { await remove(bet.id); router.dismissTo('/'); })} />
     </>
   );
 }
@@ -115,13 +113,7 @@ function Waiting({ bet, friend, onSignHere }: { bet: StoredBet; friend: string; 
 function Active({ bet, today, me }: { bet: StoredBet; today: string; me: Side }) {
   const [early, setEarly] = useState(false);
   if (early) return <PickWinner bet={bet} side={me} />;
-  return (
-    <>
-      <T kind="title" style={{ fontSize: 40, lineHeight: 46 }}>{daysBetween(today, bet.date)} gün kaldı</T>
-      <T>{Platform.OS === 'web' ? 'Tarayıcıya hatırlatma gelmez, günü takvimine not et.' : 'Bir hafta kala ve günü gelince bu telefona hatırlatma gelir.'}</T>
-      <LinkButton label="Erken belli oldu" onPress={() => setEarly(true)} />
-    </>
-  );
+  return <Countdown today={today} date={bet.date} onEarly={() => setEarly(true)} />;
 }
 
 /** Kazanan, iki taraf da aynı kişiyi seçince kesinleşir. */

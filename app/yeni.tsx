@@ -2,17 +2,19 @@ import { Redirect, Stack, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
 import { BetSlip, opinion } from '../src/BetSlip';
+import { sharingEnabled } from '../src/config';
 import { DateField } from '../src/DateField';
 import { addDays, draftProblem, LIMITS, nameOf, type Draft } from '../src/domain';
 import { isSigned, NO_INK, SignaturePad } from '../src/Signature';
 import { perspective, useStore } from '../src/store';
 import { color } from '../src/theme';
-import { Button, Field, Pill, Screen, T } from '../src/ui';
+import { Button, Field, Pill, Problem, Screen, T, useTask } from '../src/ui';
 
 export default function NewBet() {
-  const { name, uid, bets, today, create } = useStore();
+  const { name, uid, bets, today, create, createGroup } = useStore();
   const router = useRouter();
-  const [draft, setDraft] = useState<Draft>({ text: '', stake: '', friendName: '', date: addDays(today, 30), aYes: true });
+  const [draft, setDraft] = useState<Draft>({ text: '', stake: '', friendName: '', date: addDays(today, 30), aYes: true, group: false });
+  const { busy, problem: failure, run } = useTask();
   const [signing, setSigning] = useState(false);
   const [ink, setInk] = useState(NO_INK);
   const [drawing, setDrawing] = useState(false);
@@ -22,19 +24,23 @@ export default function NewBet() {
 
   if (signing) {
     const friend = draft.friendName.trim();
+    const open = (id: string) => router.replace({ pathname: '/iddia/[id]', params: { id } });
+    const approve = () => (draft.group ? run(async () => open(await createGroup(draft, ink.path))) : open(create(draft, ink.path)));
     return (
       <Screen
         title="İmzala"
         locked={drawing}
         onBack={() => { setSigning(false); setInk(NO_INK); }}
         footer={
-          <Button label="Bu iddiaya girdim, onaylıyorum" disabled={!isSigned(ink)}
-            onPress={() => router.replace({ pathname: '/iddia/[id]', params: { id: create(draft, ink.path) } })} />
+          <>
+            <Problem>{failure}</Problem>
+            <Button label={busy ? 'Kaydediliyor…' : 'Bu iddiaya girdim, onaylıyorum'} disabled={busy || !isSigned(ink)} onPress={approve} />
+          </>
         }
       >
         <Stack.Screen options={{ gestureEnabled: false }} />
         <BetSlip text={draft.text.trim()} stake={draft.stake.trim()} date={draft.date}
-          sides={[['Sen', opinion(draft.aYes, true)], [friend, opinion(!draft.aYes, false)]]}>
+          sides={[['Sen', opinion(draft.aYes, true)], draft.group ? ['Diğerleri', 'Linkten tarafını seçecek'] : [friend, opinion(!draft.aYes, false)]]}>
           <SignaturePad title="Parmağınla imzala" ink={ink} onChange={setInk} onDrawing={setDrawing} />
         </BetSlip>
       </Screen>
@@ -64,9 +70,21 @@ export default function NewBet() {
       </View>
       <Field label="Neyine? Kaybeden ne yapacak?" maxLength={LIMITS.stake} placeholder="Kaybeden kebap ısmarlar"
         value={draft.stake} onChangeText={(stake) => set({ stake })} />
-      <Field label="Kiminle?" maxLength={LIMITS.name} placeholder="Arkadaşının adı" autoCorrect={false}
-        value={draft.friendName} onChangeText={(friendName) => set({ friendName })} />
-      {friends.length ? (
+      {sharingEnabled ? (
+        <View style={{ gap: 8 }}>
+          <T kind="label">Kaç kişisiniz?</T>
+          <View style={{ flexDirection: 'row', gap: 8 }}>
+            <Pill square label="İki kişiyiz" on={!draft.group} onPress={() => set({ group: false })} />
+            <Pill square label="Grubuz" on={draft.group} onPress={() => set({ group: true })} />
+          </View>
+          {draft.group ? <T kind="small">İmzalayınca bir link çıkar. Linki gruba at, herkes tarafını seçip imzalasın.</T> : null}
+        </View>
+      ) : null}
+      {draft.group ? null : (
+        <Field label="Kiminle?" maxLength={LIMITS.name} placeholder="Arkadaşının adı" autoCorrect={false}
+          value={draft.friendName} onChangeText={(friendName) => set({ friendName })} />
+      )}
+      {friends.length && !draft.group ? (
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: -8 }}>
           {friends.map((f) => <Pill key={f} label={f} on={draft.friendName === f} onPress={() => set({ friendName: f })} />)}
         </View>

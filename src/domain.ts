@@ -1,4 +1,5 @@
 // İddianın kuralları. Ekranlardan ve sunucudan bağımsızdır.
+import { groupStatus, iWonGroup, losersOf, namesOf, sideOf, winnersOf, type Group } from './group';
 import { lower } from './turkce';
 
 /** a: iddiayı yazan, b: davet edilen arkadaş. */
@@ -86,7 +87,7 @@ export const nameOf = (b: Bet, side: Side) => (side === 'a' ? b.a.name : (b.b?.n
 
 export const claimOf = (b: Bet, side: Side) => (side === 'a' ? b.claimA : b.claimB);
 
-export type Debt = { bet: StoredBet; friend: string };
+export type Debt = { bet: { id: string; text: string; stake: string }; friend: string };
 export type Score = {
   won: number;
   lost: number;
@@ -98,32 +99,58 @@ export type Score = {
 // Aynı kişi bir yerde "Mert", başka yerde "mert " yazılmış olabilir.
 const sameName = (name: string) => lower(name.trim().replace(/\s+/g, ' '));
 
-/** Yalnızca iki tarafın da onayladığı sonuçlar sayılır. Borçlar en eskiden yeniye sıralanır. */
-export function scoreboard(bets: StoredBet[], uid: string | null): Score {
+/**
+ * Yalnızca iki tarafın da onayladığı sonuçlar sayılır. Borçlar en eskiden yeniye sıralanır.
+ * Grup iddiası genel skorda bir kez, "kiminle kaç kaç" listesinde karşı taraftaki herkesle ayrı ayrı sayılır.
+ */
+export function scoreboard(bets: StoredBet[], groups: Group[], uid: string | null): Score {
   const score: Score = { won: 0, lost: 0, owedToMe: [], iOwe: [], friends: [] };
   const friends = new Map<string, Score['friends'][number]>();
-  for (const bet of [...bets].sort((x, y) => x.date.localeCompare(y.date))) {
+  const count = (result: 'won' | 'lost', against: string[]) => {
+    score[result]++;
+    for (const friend of against) {
+      const row = friends.get(sameName(friend)) ?? { name: friend.trim(), won: 0, lost: 0 };
+      friends.set(sameName(friend), row);
+      row[result]++;
+    }
+  };
+  const addBet = (bet: StoredBet) => {
     const won = winner(bet);
-    if (!won) continue;
+    if (!won) return;
     const me = mySide(bet, uid);
     const friend = nameOf(bet, other(me)).trim();
-    const row = friends.get(sameName(friend)) ?? { name: friend, won: 0, lost: 0 };
-    friends.set(sameName(friend), row);
-    const result = won === me ? 'won' : 'lost';
-    score[result]++;
-    row[result]++;
+    count(won === me ? 'won' : 'lost', [friend]);
     if (!bet.paidAt) (won === me ? score.owedToMe : score.iOwe).push({ bet, friend });
+  };
+  const addGroup = (g: Group) => {
+    if (!uid || groupStatus(g, g.date) !== 'done') return;
+    const iWon = iWonGroup(g, uid);
+    count(iWon ? 'won' : 'lost', sideOf(g, !g.people[uid].yes).map(([, p]) => p.name));
+    if (iWon) for (const [id, p] of losersOf(g)) { if (!g.paid[id]) score.owedToMe.push({ bet: g, friend: p.name }); }
+    else if (!g.paid[uid]) score.iOwe.push({ bet: g, friend: namesOf(winnersOf(g), uid) });
+  };
+  for (const b of [...bets, ...groups].sort((x, y) => x.date.localeCompare(y.date))) {
+    if ('people' in b) addGroup(b);
+    else addBet(b);
   }
   score.friends = [...friends.values()].sort((x, y) => y.won + y.lost - (x.won + x.lost) || x.name.localeCompare(y.name, 'tr'));
   return score;
 }
 
-export type Draft = { text: string; stake: string; friendName: string; date: string; aYes: boolean };
+export type Draft = {
+  text: string;
+  stake: string;
+  /** Grup iddiasında boş kalır, giren kendi adını yazar. */
+  friendName: string;
+  date: string;
+  aYes: boolean;
+  group: boolean;
+};
 
 export function draftProblem(d: Draft, today: string): string | null {
   if (!d.text.trim()) return 'İddianın ne olduğunu yaz.';
   if (!d.stake.trim()) return 'Neyine girdiğinizi yaz.';
-  if (!d.friendName.trim()) return 'Kiminle iddiaya girdiğini yaz.';
+  if (!d.group && !d.friendName.trim()) return 'Kiminle iddiaya girdiğini yaz.';
   if (d.date <= today) return 'Bugünden sonraki bir günü seç.';
   return null;
 }
@@ -171,12 +198,14 @@ export type Reminder = { key: string; betId: string; at: Date; title: string; bo
 const REMINDER_HOUR = 10;
 
 /** Bir hafta kala ve günü gelince, saat 10:00'da. Geçmiş zamanlar elenir. */
-export function remindersFor(bets: StoredBet[], uid: string | null, now: Date): Reminder[] {
+export function remindersFor(bets: StoredBet[], groups: Group[], uid: string | null, now: Date): Reminder[] {
   const today = toIso(now);
-  return bets
-    .filter((b) => statusOf(b, today) !== 'done')
+  const open = [
+    ...bets.filter((b) => statusOf(b, today) !== 'done').map((b) => ({ ...b, who: `${nameOf(b, other(mySide(b, uid)))} ile` })),
+    ...groups.filter((g) => groupStatus(g, today) !== 'done').map((g) => ({ ...g, who: 'Grupla' })),
+  ];
+  return open
     .flatMap((b) => {
-      const friend = nameOf(b, other(mySide(b, uid)));
       const at = (iso: string) => {
         const d = fromIso(iso);
         d.setHours(REMINDER_HOUR);
@@ -184,8 +213,8 @@ export function remindersFor(bets: StoredBet[], uid: string | null, now: Date): 
       };
       const body = `${b.text}\n${b.stake}`;
       return [
-        { key: `${b.id}-hafta`, betId: b.id, at: at(addDays(b.date, -7)), title: `${friend} ile iddiana bir hafta kaldı`, body },
-        { key: `${b.id}-gun`, betId: b.id, at: at(b.date), title: `${friend} ile iddianın günü geldi`, body },
+        { key: `${b.id}-hafta`, betId: b.id, at: at(addDays(b.date, -7)), title: `${b.who} iddiana bir hafta kaldı`, body },
+        { key: `${b.id}-gun`, betId: b.id, at: at(b.date), title: `${b.who} iddianın günü geldi`, body },
       ];
     })
     .filter((r) => r.at > now)

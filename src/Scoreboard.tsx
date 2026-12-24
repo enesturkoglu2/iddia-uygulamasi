@@ -6,8 +6,8 @@ import { color, font } from './theme';
 import { T } from './ui';
 
 export function Scoreboard() {
-  const { bets, uid } = useStore();
-  const { won, lost, owedToMe, iOwe, friends } = scoreboard(bets, uid);
+  const { bets, groups, uid } = useStore();
+  const { won, lost, owedToMe, iOwe, friends } = scoreboard(bets, groups, uid);
 
   if (won + lost === 0) {
     return (
@@ -63,7 +63,7 @@ function Debts({ title, debts }: { title: string; debts: Debt[] }) {
       <T kind="heading" style={styles.section}>{title}</T>
       <View style={styles.paper}>
         {debts.map(({ bet, friend }, i) => (
-          <Pressable key={bet.id} accessibilityRole="button" style={[styles.row, i > 0 && styles.line]}
+          <Pressable key={`${bet.id}-${i}`} accessibilityRole="button" style={[styles.row, i > 0 && styles.line]}
             onPress={() => router.push({ pathname: '/iddia/[id]', params: { id: bet.id } })}>
             <View style={{ flex: 1 }}>
               <T kind="label">{friend}</T>

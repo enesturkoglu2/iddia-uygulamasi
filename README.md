@@ -1,6 +1,6 @@
 # Sözüm Söz
 
-Arkadaşlar arasındaki iddiaları kayda geçiren telefon uygulaması. İddiayı yaz, ikiniz de imzalayın, günü gelince uygulama hatırlatsın. "Sözüm Söz" geçici addır.
+Arkadaşlar arasındaki iddiaları kayda geçiren telefon uygulaması. İddiayı yaz, ikiniz de imzalayın, günü gelince uygulama hatırlatsın. Kalabalıksanız grup iddiası açın: herkes linkten "olur" ya da "olmaz" tarafını seçip imzalar. "Sözüm Söz" geçici addır.
 
 ## iPhone'da denemek (Windows bilgisayarla)
 
@@ -63,6 +63,7 @@ Bilinen sınır: Hatırlatmalar telefonun kendi bildirimleridir, tarayıcıdan i
 | --- | --- |
 | `app/` | Ekranlar |
 | `src/domain.ts` | İddianın kuralları |
+| `src/group.ts` | Grup iddiasının kuralları |
 | `src/store.tsx` | Telefondaki kayıt ve paylaşımla eşitleme |
 | `src/remote.ts`, `firestore.rules` | Paylaşım ve kimin neyi değiştirebileceği |
 | `src/notifications.ts` | Hatırlatmalar |

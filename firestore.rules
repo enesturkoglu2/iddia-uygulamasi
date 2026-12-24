@@ -67,6 +67,92 @@ service cloud.firestore {
       allow delete: if request.auth != null && isA() && old().b == null;
     }
 
+    // Grup iddiası: people kimlikten kişiye bir harita, members aynı kimliklerin listesidir.
+    match /groups/{id} {
+      function uid() { return request.auth.uid; }
+      function old() { return resource.data; }
+      function next() { return request.resource.data; }
+      function changed() { return next().diff(old()).affectedKeys(); }
+      function text(v, max) { return v is string && v.size() > 0 && v.size() <= max; }
+      function validPerson(p) {
+        return p.keys().hasOnly(['name', 'signature', 'signedAt', 'yes'])
+          && text(p.name, 30) && text(p.signature, 12000) && p.signedAt is int && p.yes is bool;
+      }
+      function open() { return old().startedAt == null; }
+      function inside() { return uid() in old().people; }
+      function settled() { return old().claimYes != null && old().claimYes == old().claimNo; }
+      function people() { return next().people.diff(old().people); }
+      function membersMatch() {
+        return next().members.size() == next().people.size() && next().members.toSet() == next().people.keys().toSet();
+      }
+
+      // Hesabın devraldığını söylediği eski kimlik, yerini gerçekten bu e-postaya bırakmış mı?
+      function former() { return get(/databases/$(database)/documents/users/$(uid())).data.get('movedFrom', ''); }
+      function inherits() {
+        return request.auth.token.get('email', '') != '' && !inside()
+          && exists(/databases/$(database)/documents/users/$(uid()))
+          && former() in old().people
+          && get(/databases/$(database)/documents/handovers/$(former())).data.email == request.auth.token.email;
+      }
+
+      // Başlayana kadar kodu bilen görebilir, sonra yalnızca girenler.
+      allow get: if request.auth != null && (open() || inside() || inherits());
+      allow list: if request.auth != null && uid() in old().members;
+
+      allow create: if request.auth != null
+        && id.matches('[A-HJ-NP-Z2-9]{8}')
+        && next().keys().hasOnly(['id', 'text', 'stake', 'date', 'createdAt', 'owner', 'people', 'members',
+             'startedAt', 'claimYes', 'claimNo', 'paid'])
+        && next().id == id
+        && text(next().text, 80) && text(next().stake, 60)
+        && next().date.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}') && next().createdAt is int
+        && next().owner == uid() && next().members == [uid()]
+        && next().people.keys().hasOnly([uid()]) && validPerson(next().people[uid()])
+        && next().startedAt == null && next().claimYes == null && next().claimNo == null && next().paid.size() == 0;
+
+      // Giren yalnızca kendi imzasını ekler.
+      allow update: if request.auth != null && open() && !inside() && old().people.size() < 20
+        && changed().hasOnly(['people', 'members']) && membersMatch()
+        && people().affectedKeys().hasOnly([uid()]) && validPerson(next().people[uid()]);
+
+      // Başlamadan önce yalnızca kendini çıkarır.
+      allow update: if request.auth != null && open() && inside() && uid() != old().owner
+        && changed().hasOnly(['people', 'members']) && membersMatch()
+        && people().removedKeys().hasOnly([uid()]) && people().affectedKeys() == people().removedKeys();
+
+      allow update: if request.auth != null && open() && uid() == old().owner
+        && changed().hasOnly(['startedAt']) && next().startedAt is int;
+
+      // Herkes yalnızca kendi tarafı adına konuşur; iki taraf anlaşınca kilitlenir.
+      allow update: if request.auth != null && !open() && inside() && !settled()
+        && ((old().people[uid()].yes && changed().hasOnly(['claimYes']) && next().claimYes is bool)
+          || (!old().people[uid()].yes && changed().hasOnly(['claimNo']) && next().claimNo is bool));
+
+      // Kaybedenlerin ödediğini, birer birer, yalnızca kazananlar işaretler.
+      function payer() { return next().paid.keys().removeAll(old().paid.keys()); }
+      allow update: if request.auth != null && !open() && settled() && inside()
+        && old().people[uid()].yes == old().claimYes
+        && changed().hasOnly(['paid']) && payer().size() == 1
+        && next().paid.diff(old().paid).affectedKeys().hasOnly(payer())
+        && payer()[0] in old().people && old().people[payer()[0]].yes != old().claimYes
+        && next().paid[payer()[0]] is int;
+
+      // Üyeliksiz kimlikten hesaba geçiş: eski kimliğin her şeyi olduğu gibi yeni kimliğe geçer.
+      function samePaid() {
+        return former() in old().paid
+          ? next().paid.diff(old().paid).affectedKeys() == [former(), uid()].toSet() && next().paid[uid()] == old().paid[former()]
+          : next().paid == old().paid;
+      }
+      allow update: if request.auth != null && inherits()
+        && changed().hasOnly(['owner', 'people', 'members', 'paid']) && membersMatch()
+        && people().addedKeys() == [uid()].toSet() && people().removedKeys() == [former()].toSet()
+        && people().changedKeys().size() == 0 && next().people[uid()] == old().people[former()]
+        && next().owner == (old().owner == former() ? uid() : old().owner)
+        && samePaid();
+
+      allow delete: if request.auth != null && open() && uid() == old().owner;
+    }
+
     // Yerini hangi hesaba bıraktığını yalnızca kimliğin sahibi yazar.
     match /handovers/{from} {
       allow create, update: if request.auth != null && request.auth.uid == from

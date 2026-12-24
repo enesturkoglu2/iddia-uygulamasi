@@ -3,7 +3,8 @@ import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator } from 'react-native';
 import { BetSlip, opinion } from '../../src/BetSlip';
 import { sharingEnabled } from '../../src/config';
-import { LIMITS, parseCode, type Bet } from '../../src/domain';
+import { LIMITS, parseCode } from '../../src/domain';
+import { GroupInvite } from '../../src/GroupInvite';
 import * as remote from '../../src/remote';
 import { isSigned, NO_INK, SignaturePad } from '../../src/Signature';
 import { useStore } from '../../src/store';
@@ -13,8 +14,8 @@ import { Button, Field, Problem, Screen, T, useTask } from '../../src/ui';
 export default function Invite() {
   const { kod } = useLocalSearchParams<{ kod: string }>();
   const id = parseCode(kod ?? '');
-  const { bets, name: savedName, join } = useStore();
-  const [bet, setBet] = useState<Bet | null | undefined>(undefined);
+  const { bets, groups, name: savedName, join } = useStore();
+  const [invite, setInvite] = useState<Awaited<ReturnType<typeof remote.fetchInvite>> | null>(null);
   const [failed, setFailed] = useState(false);
   const [name, setName] = useState<string | null>(null);
   const [ink, setInk] = useState(NO_INK);
@@ -23,13 +24,13 @@ export default function Invite() {
 
   const load = useCallback(() => {
     setFailed(false);
-    if (!id || !sharingEnabled) { setBet(null); return; }
-    remote.signIn().then(() => remote.fetchInvite(id)).then(setBet).catch(() => setFailed(true));
+    if (!id || !sharingEnabled) { setInvite({ bet: null, group: null }); return; }
+    remote.signIn().then(() => remote.fetchInvite(id)).then(setInvite).catch(() => setFailed(true));
   }, [id]);
   useEffect(load, [load]);
 
   // İmzalayınca ya da kendi davetini açınca kişi iddianın sayfasına gider.
-  if (bets.some((b) => b.id === id)) return <Redirect href={{ pathname: '/iddia/[id]', params: { id: id! } }} />;
+  if ([...bets, ...groups].some((b) => b.id === id)) return <Redirect href={{ pathname: '/iddia/[id]', params: { id: id! } }} />;
   if (failed) {
     return (
       <Screen title="Davet" footer={<Button label="Tekrar dene" onPress={load} />}>
@@ -37,9 +38,11 @@ export default function Invite() {
       </Screen>
     );
   }
-  if (bet === undefined) return <Screen title="Davet"><ActivityIndicator color={color.ink} /></Screen>;
+  if (!invite) return <Screen title="Davet"><ActivityIndicator color={color.ink} /></Screen>;
+  const { bet, group } = invite;
+  if (group && !group.startedAt) return <GroupInvite group={group} />;
   if (!bet || bet.b) {
-    return <Screen title="Davet"><T>Bu davet bulunamadı. Silinmiş ya da başkası imzalamış olabilir. Arkadaşından yeni bir davet iste.</T></Screen>;
+    return <Screen title="Davet"><T>Bu davet bulunamadı. Silinmiş, başlamış ya da başkası imzalamış olabilir. Arkadaşından yeni bir davet iste.</T></Screen>;
   }
 
   const myName = name ?? (savedName || bet.friendName);
