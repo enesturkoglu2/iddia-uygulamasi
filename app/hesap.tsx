@@ -39,9 +39,11 @@ function SignIn() {
         <Pill square label="Yeni hesap" on={isNew} onPress={() => setIsNew(true)} />
         <Pill square label="Hesabım var" on={!isNew} onPress={() => setIsNew(false)} />
       </View>
-      <Field label="E-posta" value={email} onChangeText={(v) => { setEmail(v); setSentTo(null); }} keyboardType="email-address"
-        autoCapitalize="none" autoCorrect={false} autoComplete="email" textContentType="username" />
-      <Field label="Şifre" value={password} onChangeText={setPassword} secureTextEntry autoCapitalize="none"
+      {/* iPhone kutunun türüne ilk açılışta bakar; key, sekme değişince kutuları yeniler
+          ki girişte kayıtlı şifreyi, yeni hesapta yeni şifreyi önersin. */}
+      <Field key={isNew ? 'yeni-eposta' : 'eposta'} label="E-posta" value={email} onChangeText={(v) => { setEmail(v); setSentTo(null); }} keyboardType="email-address"
+        autoCapitalize="none" autoCorrect={false} autoComplete="username" textContentType="username" />
+      <Field key={isNew ? 'yeni-sifre' : 'sifre'} label="Şifre" value={password} onChangeText={setPassword} secureTextEntry autoCapitalize="none"
         autoComplete={isNew ? 'new-password' : 'current-password'} textContentType={isNew ? 'newPassword' : 'password'}
         hint={isNew ? `En az ${MIN_PASSWORD} karakter.` : undefined} onSubmitEditing={submit} />
       {isNew ? null : sentTo ? (
