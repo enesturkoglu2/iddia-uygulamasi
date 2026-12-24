@@ -15,6 +15,7 @@ const TITLES = { waiting: 'İmza bekleniyor', active: 'İddia sürüyor', due: '
 
 export default function BetScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
+  const router = useRouter();
   const { bets, uid, today, signHere } = useStore();
   const [friendSigning, setFriendSigning] = useState(false);
   const [ink, setInk] = useState(NO_INK);
@@ -63,6 +64,7 @@ export default function BetScreen() {
           </View>
         )}
       </BetSlip>
+      {bet.b ? <LinkButton label="İddia kartını paylaş" onPress={() => router.push({ pathname: '/kart/[id]', params: { id: bet.id } })} /> : null}
     </Screen>
   );
 }

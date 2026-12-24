@@ -14,9 +14,9 @@ export function BetSlip({ text, stake, date, sides, stamp, children }: Props) {
       <View style={{ padding: 20, gap: 14 }}>
         <T kind="title">{text}</T>
         <View style={{ gap: 8 }}>
-          {rows.map(([label, value]) => (
-            <View key={label} style={{ flexDirection: 'row', gap: 10 }}>
-              <T style={{ width: 84, color: color.muted }}>{label}</T>
+          {rows.map(([label, value], i) => (
+            <View key={i} style={{ flexDirection: 'row', gap: 10 }}>
+              <T numberOfLines={1} style={{ width: 84, color: color.muted }}>{label}</T>
               <T kind="strong" style={{ flex: 1 }}>{value}</T>
             </View>
           ))}
@@ -39,7 +39,7 @@ const styles = StyleSheet.create({
   paper: { backgroundColor: color.white, borderRadius: 16, borderBottomWidth: 4, borderBottomColor: color.pinkShade },
   tear: { borderTopWidth: 2, borderStyle: 'dashed', borderColor: color.pinkShade, paddingHorizontal: 20, paddingTop: 14, paddingBottom: 18 },
   stamp: {
-    position: 'absolute', right: 14, bottom: -36, transform: [{ rotate: '-7deg' }], borderWidth: 4, borderColor: color.red,
+    position: 'absolute', right: 14, maxWidth: '90%', bottom: -36, transform: [{ rotate: '-7deg' }], borderWidth: 4, borderColor: color.red,
     borderRadius: 10, paddingHorizontal: 14, paddingVertical: 6, backgroundColor: color.white,
   },
 });
