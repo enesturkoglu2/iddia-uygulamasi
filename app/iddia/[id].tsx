@@ -1,6 +1,6 @@
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
-import { View } from 'react-native';
+import { Platform, View } from 'react-native';
 import { BetSlip, opinion } from '../../src/BetSlip';
 import { sharingEnabled } from '../../src/config';
 import { claimOf, daysBetween, disagreed, nameOf, other, statusOf, type Side, type StoredBet } from '../../src/domain';
@@ -40,7 +40,7 @@ export default function BetScreen() {
       footer={
         signing ? <FriendApproves friend={friend} ink={ink} onApprove={() => signHere(bet.id, ink.path)} />
           : status === 'waiting' ? <Waiting bet={bet} friend={friend} onSignHere={() => setFriendSigning(true)} />
-          : status === 'active' ? <Active bet={bet} today={today} me={me} friend={friend} />
+          : status === 'active' ? <Active bet={bet} today={today} me={me} />
           : status === 'due' ? <Due bet={bet} me={me} />
           : <Done bet={bet} friend={friend} iWon={!!iWon} />
       }
@@ -110,13 +110,13 @@ function Waiting({ bet, friend, onSignHere }: { bet: StoredBet; friend: string; 
   );
 }
 
-function Active({ bet, today, me, friend }: { bet: StoredBet; today: string; me: Side; friend: string }) {
+function Active({ bet, today, me }: { bet: StoredBet; today: string; me: Side }) {
   const [early, setEarly] = useState(false);
   if (early) return <PickWinner bet={bet} side={me} />;
   return (
     <>
       <T kind="title" style={{ fontSize: 40, lineHeight: 46 }}>{daysBetween(today, bet.date)} gün kaldı</T>
-      <T>{bet.shared ? `Bir hafta kala ve günü gelince ${friend} de sen de hatırlatma alırsınız.` : 'Bir hafta kala ve günü gelince bu telefona hatırlatma gelir.'}</T>
+      <T>{Platform.OS === 'web' ? 'Tarayıcıya hatırlatma gelmez, günü takvimine not et.' : 'Bir hafta kala ve günü gelince bu telefona hatırlatma gelir.'}</T>
       <LinkButton label="Erken belli oldu" onPress={() => setEarly(true)} />
     </>
   );
