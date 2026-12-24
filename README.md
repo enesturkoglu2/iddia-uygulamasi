@@ -43,7 +43,7 @@ Bu kurulum yapılmadan iddialar yalnızca tek telefonda durur, arkadaşın aynı
 3. Firestore Database bölümünde veritabanı oluştur (production mode).
 4. Project settings bölümünde bir **Web app** ekle.
 5. `.env.example` dosyasını `.env.local` adıyla kopyala, Firebase'in gösterdiği değerleri yaz.
-6. Kuralları ve davet sayfasını yayınla:
+6. `firebase.json` içindeki `site` adlarını kendi Hosting adreslerinle değiştir, sonra kuralları ve davet sayfasını yayınla:
 
    ```
    npm.cmd run build:web
@@ -54,6 +54,8 @@ Bu kurulum yapılmadan iddialar yalnızca tek telefonda durur, arkadaşın aynı
 7. Yayınlanan adresi `.env.local` içindeki `EXPO_PUBLIC_WEB_URL` satırına yaz ve `npx.cmd expo start` komutunu yeniden çalıştır.
 
 Hesap açmak isteğe bağlıdır. Hesap açmayan kişinin kimliği yalnızca telefonunda durur, uygulamayı silerse iddialarına ulaşamaz. Hesap açan kişinin iddiaları, tek telefonda imzalananlar dahil, giriş yaptığı telefona geri gelir.
+
+Uygulama iki adreste yayında: yeni davetler `loserpays.web.app` ile gider, `sozum-soz-c654a.web.app` eski davetler için açık kalır. Eski adresi yenisine yönlendirme. Tarayıcıda imzalayan kişinin kimliği adrese bağlıdır, yönlendirilirse kendi iddialarını göremez.
 
 Bilinen sınır: Hatırlatmalar telefonun kendi bildirimleridir, tarayıcıdan imzalayan kişiye gitmez.
 
