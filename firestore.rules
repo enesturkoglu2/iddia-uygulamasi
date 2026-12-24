@@ -16,8 +16,16 @@ service cloud.firestore {
       function isA() { return uid() == old().members[0]; }
       function isB() { return old().b != null && uid() == old().members[1]; }
 
+      // Üyeliksiz kimlik, i sırasındaki yerini isteği yapanın e-postasına bırakmış mı?
+      function handed(i) {
+        let path = /databases/$(database)/documents/handovers/$(old().members[i]);
+        return request.auth.token.get('email', '') != '' && exists(path)
+          && get(path).data.email == request.auth.token.email;
+      }
+      function handedAny() { return handed(0) || (old().members.size() == 2 && handed(1)); }
+
       // İmza bekleyen iddiayı kodu bilen görebilir, imzalanınca yalnızca iki taraf.
-      allow get: if request.auth != null && (old().b == null || uid() in old().members);
+      allow get: if request.auth != null && (old().b == null || uid() in old().members || handedAny());
       allow list: if request.auth != null && uid() in old().members;
 
       allow create: if request.auth != null
@@ -48,7 +56,31 @@ service cloud.firestore {
         && changed().hasOnly(['paidAt']) && next().paidAt is int
         && ((isA() && old().claimA == 'a') || (isB() && old().claimA == 'b'));
 
+      // Üyeliksiz kimlikten hesaba geçiş: yalnızca bırakılan yere, yalnızca kendini yazar.
+      allow update: if request.auth != null && changed().hasOnly(['members'])
+        && next().members.size() == old().members.size() && !(uid() in old().members)
+        && ((handed(0) && next().members[0] == uid()
+              && (old().members.size() == 1 || next().members[1] == old().members[1]))
+          || (old().members.size() == 2 && handed(1) && next().members[1] == uid()
+              && next().members[0] == old().members[0]));
+
       allow delete: if request.auth != null && isA() && old().b == null;
+    }
+
+    // Yerini hangi hesaba bıraktığını yalnızca kimliğin sahibi yazar.
+    match /handovers/{from} {
+      allow create, update: if request.auth != null && request.auth.uid == from
+        && request.resource.data.keys().hasOnly(['email'])
+        && request.resource.data.email is string
+        && request.resource.data.email.size() > 2 && request.resource.data.email.size() <= 320;
+    }
+
+    // Hesabın adı ve yalnızca kendi telefonunda duran iddiaların yedeği.
+    match /users/{user} {
+      allow read, write: if request.auth != null && request.auth.uid == user;
+      match /bets/{id} {
+        allow read, write: if request.auth != null && request.auth.uid == user;
+      }
     }
   }
 }

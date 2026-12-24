@@ -109,6 +109,30 @@ export function parseCode(input: string): string | null {
   return code.length === CODE_LENGTH && [...code].every((c) => ALPHABET.includes(c)) ? code : null;
 }
 
+const partyKey = (p: Party | null) => (p ? [p.name, p.signature, p.signedAt] : null);
+
+/** İki kopyanın aynı olup olmadığını anlamak için; alan sırası sonucu değiştirmez. */
+export const fingerprint = (b: Bet) =>
+  JSON.stringify([
+    b.id, b.text, b.stake, b.date, b.aYes, b.createdAt, partyKey(b.a), partyKey(b.b), b.friendName, b.claimA, b.claimB, b.paidAt,
+  ]);
+
+const progress = (b: Bet) => [b.b, b.claimA, b.claimB, b.paidAt].filter(Boolean).length;
+
+/**
+ * Yalnızca telefonda duran iddiaları hesaptaki yedekle birleştirir. İki yerde de
+ * olan iddiada daha ileri gitmiş kopya, eşitlikte telefondaki kalır.
+ */
+export function mergeBackup(onPhone: StoredBet[], backup: Bet[]): StoredBet[] {
+  const saved = new Map(backup.map((b) => [b.id, b]));
+  const merged = onPhone.map((b) => {
+    const copy = saved.get(b.id);
+    saved.delete(b.id);
+    return copy && !b.shared && progress(copy) > progress(b) ? { ...copy, shared: false } : b;
+  });
+  return [...merged, ...[...saved.values()].map((b) => ({ ...b, shared: false }))];
+}
+
 export type Reminder = { key: string; betId: string; at: Date; title: string; body: string };
 
 const REMINDER_HOUR = 10;

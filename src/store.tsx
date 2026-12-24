@@ -4,7 +4,7 @@ import { createContext, use, useCallback, useEffect, useMemo, useRef, useState, 
 import { AppState } from 'react-native';
 import { sharingEnabled } from './config';
 import {
-  codeFromBytes, mySide, other, remindersFor, toIso, winner,
+  codeFromBytes, fingerprint, mergeBackup, mySide, other, remindersFor, toIso, winner,
   type Bet, type Draft, type Side, type StoredBet,
 } from './domain';
 import { askPermission, syncReminders } from './notifications';
@@ -12,13 +12,25 @@ import * as remote from './remote';
 
 const KEY = 'sozumsoz/v1';
 
-type Saved = { name: string; uid: string | null; bets: StoredBet[] };
-const EMPTY: Saved = { name: '', uid: null, bets: [] };
+/** Hesaba geçerken üyeliksiz kimlikten taşınacak iddialar. */
+type Move = { from: string; ids: string[] };
 
-type Store = Saved & {
+type Saved = {
+  name: string;
+  uid: string | null;
+  /** Hesap açılmadıysa null. */
+  email: string | null;
+  bets: StoredBet[];
+  move: Move | null;
+};
+const EMPTY: Saved = { name: '', uid: null, email: null, bets: [], move: null };
+
+type Store = Omit<Saved, 'move'> & {
   today: string;
   /** Paylaşılan iddialar güncellenemiyorsa açıklaması. */
   syncProblem: string | null;
+  /** Telefondaki iddiaların hepsi hesapta mı? */
+  backedUp: boolean;
   setName: (name: string) => void;
   create: (draft: Draft, signature: string) => string;
   signHere: (id: string, signature: string) => void;
@@ -27,6 +39,9 @@ type Store = Saved & {
   claim: (id: string, side: Side, won: Side) => Promise<void>;
   pay: (id: string) => Promise<void>;
   remove: (id: string) => Promise<void>;
+  register: (email: string, password: string) => Promise<void>;
+  logIn: (email: string, password: string) => Promise<void>;
+  logOut: () => Promise<void>;
 };
 
 const Context = createContext<Store | null>(null);
@@ -37,22 +52,32 @@ export function useStore(): Store {
   return store;
 }
 
-function useToday() {
-  const [today, setToday] = useState(() => toIso(new Date()));
+/** Uygulama öne gelince ve dakikada bir değişir. */
+function useClock() {
+  const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
-    const refresh = () => setToday(toIso(new Date()));
+    const refresh = () => setNow(Date.now());
     const sub = AppState.addEventListener('change', refresh);
     const timer = setInterval(refresh, 60_000);
     return () => { sub.remove(); clearInterval(timer); };
   }, []);
-  return today;
+  return now;
 }
+
+const cleanEmail = (email: string) => email.trim().toLowerCase();
+
+const withoutShared = ({ shared, ...bet }: StoredBet): Bet => bet;
 
 export function StoreProvider({ children, onReady }: { children: ReactNode; onReady: () => void }) {
   const [saved, setSaved] = useState<Saved | null>(null);
   const [syncProblem, setSyncProblem] = useState<string | null>(null);
+  const [backedUp, setBackedUp] = useState(false);
   const latest = useRef<Saved>(EMPTY);
-  const today = useToday();
+  /** Hesapta ne olduğunun bilinen son hali. */
+  const backup = useRef<{ uid: string; name: string; prints: Map<string, string> } | null>(null);
+  const queue = useRef<Promise<unknown>>(Promise.resolve());
+  const now = useClock();
+  const today = toIso(new Date(now));
 
   useEffect(() => {
     AsyncStorage.getItem(KEY).then((raw) => {
@@ -68,15 +93,61 @@ export function StoreProvider({ children, onReady }: { children: ReactNode; onRe
     AsyncStorage.setItem(KEY, JSON.stringify(latest.current)).catch((e) => console.warn('Kaydedilemedi', e));
   }, []);
 
+  /** Hesapla ilgili işler sırayla yürür, birbirinin üstüne yazmaz. */
+  const inOrder = useCallback(<T,>(work: () => Promise<T>): Promise<T> => {
+    const result = queue.current.then(work);
+    queue.current = result.catch(() => {});
+    return result;
+  }, []);
+
+  /** Yarım kalan taşımayı bitirir, sonra telefondakilerle hesaptakileri eşitler. */
+  const syncAccount = useCallback(async () => {
+    const { uid, email, move } = latest.current;
+    if (!uid || !email) return;
+
+    if (move && move.from !== uid) {
+      for (const id of move.ids) await remote.moveBet(id, move.from, uid);
+      change((s) => ({ ...s, move: null }));
+    }
+
+    if (backup.current?.uid !== uid) {
+      const found = await remote.readBackup(uid);
+      backup.current = { uid, name: found.name, prints: new Map(found.bets.map((b) => [b.id, fingerprint(b)])) };
+      change((s) => ({ ...s, name: s.name || found.name, bets: mergeBackup(s.bets, found.bets) }));
+    }
+
+    const known = backup.current;
+    const { name, bets } = latest.current;
+    const changed = bets.filter((b) => !b.shared && known.prints.get(b.id) !== fingerprint(b)).map(withoutShared);
+    // Davet edilen iddia artık ortak yerde duruyor, yedeğe gerek kalmadı.
+    const removed = bets.filter((b) => b.shared && known.prints.has(b.id)).map((b) => b.id);
+    const newName = name && name !== known.name ? name : null;
+    if (!changed.length && !removed.length && !newName) return;
+
+    await remote.writeBackup(uid, newName, changed, removed);
+    if (newName) known.name = newName;
+    for (const b of changed) known.prints.set(b.id, fingerprint(b));
+    for (const id of removed) known.prints.delete(id);
+  }, [change]);
+
   const loaded = saved !== null;
+  const uid = saved?.uid ?? null;
+
   useEffect(() => {
     if (!loaded || !sharingEnabled) return;
+    return remote.watchUser(
+      (user) => change((s) => ({ ...s, ...user })),
+      () => setSyncProblem(OFFLINE),
+    );
+  }, [loaded, change]);
+
+  useEffect(() => {
+    if (!uid || !sharingEnabled) return;
     let stop = () => {};
     let closed = false;
-    const fail = () => setSyncProblem('İnternete ulaşamadım. Paylaşılan iddialar son haliyle görünüyor.');
-    remote.signIn().then((uid) => {
-      if (closed) return;
-      change((s) => ({ ...s, uid }));
+    // Kayıtlı kimlik henüz yüklenmemiş olabilir; izinli sorgu için onu bekle.
+    remote.signIn().then((current) => {
+      if (closed || current !== uid) return;
       stop = remote.watchBets(uid, (bets) => {
         setSyncProblem(null);
         const ids = new Set(bets.map((b) => b.id));
@@ -84,14 +155,20 @@ export function StoreProvider({ children, onReady }: { children: ReactNode; onRe
           ...s,
           bets: [...bets.map((b) => ({ ...b, shared: true })), ...s.bets.filter((b) => !b.shared && !ids.has(b.id))],
         }));
-      }, fail);
-    }).catch(fail);
+      }, () => setSyncProblem(OFFLINE));
+    }).catch(() => setSyncProblem(OFFLINE));
     return () => { closed = true; stop(); };
-  }, [loaded, change]);
+  }, [uid, change]);
 
   useEffect(() => {
-    if (saved) syncReminders(remindersFor(saved.bets, saved.uid, new Date()));
+    if (!saved) return;
+    syncReminders(remindersFor(saved.bets, saved.uid, new Date()));
   }, [saved]);
+
+  useEffect(() => {
+    if (!saved?.email || !sharingEnabled) return;
+    inOrder(syncAccount).then(() => setBackedUp(true), (e) => { console.warn('Yedeklenemedi', e); setBackedUp(false); });
+  }, [saved, now, inOrder, syncAccount]);
 
   const actions = useMemo(() => {
     const find = (id: string) => {
@@ -112,10 +189,10 @@ export function StoreProvider({ children, onReady }: { children: ReactNode; onRe
 
       create: (d: Draft, signature: string) => {
         const id = codeFromBytes(getRandomBytes(16));
-        const now = Date.now();
+        const createdAt = Date.now();
         put({
-          id, text: d.text.trim(), stake: d.stake.trim(), date: d.date, aYes: d.aYes, createdAt: now,
-          a: { name: latest.current.name, signature, signedAt: now }, b: null, friendName: d.friendName.trim(),
+          id, text: d.text.trim(), stake: d.stake.trim(), date: d.date, aYes: d.aYes, createdAt,
+          a: { name: latest.current.name, signature, signedAt: createdAt }, b: null, friendName: d.friendName.trim(),
           claimA: null, claimB: null, paidAt: null, members: [], shared: false,
         });
         allowReminders();
@@ -126,27 +203,24 @@ export function StoreProvider({ children, onReady }: { children: ReactNode; onRe
         patch(id, { b: { name: find(id).friendName, signature, signedAt: Date.now() } }),
 
       invite: async (id: string) => {
-        const { shared, ...bet } = find(id);
-        if (shared) return;
-        const uid = await remote.signIn();
-        const online = { ...bet, members: [uid] };
-        await remote.createBet(online);
-        change((s) => ({ ...s, uid }));
-        put({ ...online, shared: true });
+        const bet = find(id);
+        if (bet.shared) return;
+        const members = [await remote.signIn()];
+        await remote.createBet({ ...withoutShared(bet), members });
+        put({ ...bet, members, shared: true });
       },
 
       join: async (id: string, name: string, signature: string) => {
-        const uid = await remote.signIn();
-        const bet = await remote.joinBet(id, uid, { name: name.trim(), signature, signedAt: Date.now() });
-        change((s) => ({ ...s, uid, name: s.name || name.trim() }));
+        const me = await remote.signIn();
+        const bet = await remote.joinBet(id, me, { name: name.trim(), signature, signedAt: Date.now() });
+        change((s) => ({ ...s, name: s.name || name.trim() }));
         put({ ...bet, shared: true });
         allowReminders();
       },
 
       claim: async (id: string, side: Side, won: Side) => {
-        const bet = find(id);
         const p = side === 'a' ? { claimA: won } : { claimB: won };
-        if (bet.shared) await remote.claimWinner(id, side, won);
+        if (find(id).shared) await remote.claimWinner(id, side, won);
         patch(id, p);
       },
 
@@ -155,16 +229,56 @@ export function StoreProvider({ children, onReady }: { children: ReactNode; onRe
         patch(id, { paidAt: Date.now() });
       },
 
-      remove: async (id: string) => {
+      remove: (id: string) => inOrder(async () => {
+        // Yedekte ne olduğunu bilmeden silinirse iddia sonra geri gelirdi.
+        await syncAccount();
+        const known = backup.current;
         if (find(id).shared) await remote.deleteBet(id);
+        if (latest.current.email && known?.prints.has(id)) {
+          await remote.writeBackup(known.uid, null, [], [id]);
+          known.prints.delete(id);
+        }
         change((s) => ({ ...s, bets: s.bets.filter((b) => b.id !== id) }));
-      },
-    };
-  }, [change]);
+      }),
 
-  const value = useMemo(() => (saved ? { ...saved, ...actions, today, syncProblem } : null), [saved, actions, today, syncProblem]);
+      register: async (email: string, password: string) => {
+        const user = await remote.register(cleanEmail(email), password);
+        change((s) => ({ ...s, ...user }));
+      },
+
+      logIn: async (email: string, password: string) => {
+        const from = await remote.signIn();
+        const ids = latest.current.bets.filter((b) => b.shared).map((b) => b.id);
+        if (ids.length) await remote.allowMove(from, cleanEmail(email));
+        // Girişten önce yazılır: uygulama tam o anda kapansa da taşıma sonra tamamlanır.
+        change((s) => ({ ...s, move: ids.length ? { from, ids } : null }));
+        try {
+          await remote.logIn(cleanEmail(email), password);
+        } catch (e) {
+          change((s) => ({ ...s, move: null }));
+          throw e;
+        }
+      },
+
+      /** Her şey hesaba kaydedilmeden çıkmaz; kaydedilemezse hata verir. */
+      logOut: () => inOrder(async () => {
+        await syncAccount();
+        // Önce telefon temizlenir ki ardından gelen yeni kimliğin üstüne yazılmasın.
+        backup.current = null;
+        change(() => EMPTY);
+        await remote.logOut();
+      }),
+    };
+  }, [change, inOrder, syncAccount]);
+
+  const value = useMemo(
+    () => (saved ? { ...saved, ...actions, today, syncProblem, backedUp } : null),
+    [saved, actions, today, syncProblem, backedUp],
+  );
   return value ? <Context value={value}>{children}</Context> : null;
 }
+
+const OFFLINE = 'İnternete ulaşamadım. Paylaşılan iddialar son haliyle görünüyor.';
 
 /** Ekranların sorduğu: bu iddiada ben kimim, karşımdaki kim? */
 export function perspective(bet: StoredBet, uid: string | null) {

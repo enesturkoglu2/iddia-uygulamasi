@@ -39,7 +39,7 @@ Telefon bağlanamazsa terminalde `Ctrl + C` ile durdurup `npx.cmd expo start --t
 Bu kurulum yapılmadan iddialar yalnızca tek telefonda durur, arkadaşın aynı telefonda imzalar. İki telefon arasında paylaşım için:
 
 1. [Firebase konsolunda](https://console.firebase.google.com) ücretsiz bir proje aç.
-2. Authentication > Sign-in method bölümünde **Anonymous** seçeneğini aç.
+2. Authentication > Sign-in method bölümünde **Anonymous** ve **Email/Password** seçeneklerini aç.
 3. Firestore Database bölümünde veritabanı oluştur (production mode).
 4. Project settings bölümünde bir **Web app** ekle.
 5. `.env.example` dosyasını `.env.local` adıyla kopyala, Firebase'in gösterdiği değerleri yaz.
@@ -53,7 +53,9 @@ Bu kurulum yapılmadan iddialar yalnızca tek telefonda durur, arkadaşın aynı
 
 7. Yayınlanan adresi `.env.local` içindeki `EXPO_PUBLIC_WEB_URL` satırına yaz ve `npx.cmd expo start` komutunu yeniden çalıştır.
 
-Bilinen sınırlar: Hesap yoktur, kimlik telefonda saklanır. Uygulama silinirse paylaşılan iddialara o telefondan ulaşılamaz. Hatırlatmalar telefonun kendi bildirimleridir, tarayıcıdan imzalayan kişiye gitmez.
+Hesap açmak isteğe bağlıdır. Hesap açmayan kişinin kimliği yalnızca telefonunda durur, uygulamayı silerse iddialarına ulaşamaz. Hesap açan kişinin iddiaları, tek telefonda imzalananlar dahil, giriş yaptığı telefona geri gelir.
+
+Bilinen sınır: Hatırlatmalar telefonun kendi bildirimleridir, tarayıcıdan imzalayan kişiye gitmez.
 
 ## Geliştirme
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  addDays, codeFromBytes, daysBetween, disagreed, draftProblem, mySide, parseCode, remindersFor, statusOf, winner,
+  fingerprint, mergeBackup, addDays, codeFromBytes, daysBetween, disagreed, draftProblem, mySide, parseCode, remindersFor, statusOf, winner,
   type StoredBet,
 } from './domain';
 import { dative, formatDate, genitive } from './turkce';
@@ -71,6 +71,25 @@ describe('hatırlatma', () => {
   it('geçmiş zamanı ve biten iddiayı atlar', () => {
     expect(remindersFor([bet({ date: '2027-01-05' })], 'u1', now)).toHaveLength(1);
     expect(remindersFor([bet({ claimA: 'a', claimB: 'a' })], 'u1', now)).toHaveLength(0);
+  });
+});
+
+describe('hesaba yedek', () => {
+  const mine = (over: Partial<StoredBet> = {}) => bet({ shared: false, ...over });
+  it('yeni telefonda yedektekileri geri getirir', () => {
+    const { shared, ...copy } = mine();
+    expect(mergeBackup([], [copy])).toEqual([mine()]);
+  });
+  it('daha ileri gitmiş kopyayı tutar, paylaşılan iddiaya dokunmaz', () => {
+    expect(mergeBackup([mine({ claimA: 'a' })], [mine()])[0].claimA).toBe('a');
+    expect(mergeBackup([mine()], [mine({ claimA: 'a' })])[0].claimA).toBe('a');
+    expect(mergeBackup([bet()], [mine({ claimA: 'a' })])).toEqual([bet()]);
+  });
+  it('alan sırası farkını değişiklik saymaz', () => {
+    const b = mine();
+    const shuffled = Object.fromEntries(Object.entries(b).reverse()) as StoredBet;
+    expect(fingerprint(shuffled)).toBe(fingerprint(b));
+    expect(fingerprint({ ...b, paidAt: 5 })).not.toBe(fingerprint(b));
   });
 });
 

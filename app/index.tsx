@@ -40,7 +40,7 @@ function Welcome() {
 }
 
 export default function Home() {
-  const { name, uid, bets, today, syncProblem } = useStore();
+  const { name, uid, email, bets, today, syncProblem } = useStore();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const [finished, setFinished] = useState(false);
@@ -92,7 +92,20 @@ export default function Home() {
           })}
         </>
       )}
-      {sharingEnabled ? <LinkButton label="Davet kodun mu var?" onPress={() => router.push('/davet')} /> : null}
+      {sharingEnabled ? (
+        <View style={{ marginTop: 'auto', paddingTop: 16 }}>
+          {email || !bets.length ? null : (
+            <View style={styles.tip}>
+              <T kind="label">İddiaların kaybolmasın</T>
+              <T>Telefonunu değiştirir ya da uygulamayı silersen iddiaların gider. Hesap açarsan geri gelir.</T>
+              <LinkButton label="Hesap aç" onPress={() => router.push('/hesap')} />
+            </View>
+          )}
+          <LinkButton label="Davet kodun mu var?" onPress={() => router.push('/davet')} />
+          {email ? <LinkButton label="Hesabım" onPress={() => router.push('/hesap')} />
+            : bets.length ? null : <LinkButton label={name ? 'Hesap aç ya da giriş yap' : 'Hesabım var, giriş yap'} onPress={() => router.push('/hesap')} />}
+        </View>
+      ) : null}
     </ScrollView>
   );
 }
@@ -101,6 +114,7 @@ const styles = StyleSheet.create({
   page: { flexGrow: 1, paddingHorizontal: 20, gap: 14, width: '100%', maxWidth: 520, alignSelf: 'center' },
   header: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, justifyContent: 'space-between', alignItems: 'center' },
   card: { backgroundColor: color.white, borderRadius: 14, borderBottomWidth: 3, borderBottomColor: color.pinkShade },
+  tip: { borderWidth: 2, borderColor: color.ink, borderRadius: 14, padding: 16, paddingBottom: 6, gap: 6, marginBottom: 8 },
   cardFoot: {
     flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12, paddingHorizontal: 18, paddingTop: 12,
     paddingBottom: 14, borderTopWidth: 2, borderStyle: 'dashed', borderColor: color.pink,

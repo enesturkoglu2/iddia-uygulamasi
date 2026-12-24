@@ -1,9 +1,12 @@
 // İki telefon arasındaki paylaşım: Firebase. Kimin neyi değiştirebileceğini
 // firestore.rules belirler; buradaki kontroller yalnızca anlaşılır hata içindir.
 import { initializeApp } from 'firebase/app';
-import { connectAuthEmulator, signInAnonymously } from 'firebase/auth';
 import {
-  collection, connectFirestoreEmulator, doc, getDoc, getFirestore, onSnapshot, query, runTransaction, where,
+  connectAuthEmulator, EmailAuthProvider, linkWithCredential, onAuthStateChanged, sendPasswordResetEmail, signInAnonymously,
+  signInWithEmailAndPassword, signOut,
+} from 'firebase/auth';
+import {
+  collection, connectFirestoreEmulator, doc, getDoc, getDocsFromServer, getFirestore, onSnapshot, query, runTransaction, where,
   type Transaction,
 } from 'firebase/firestore';
 import { firebaseConfig, useEmulator } from './config';
@@ -14,6 +17,7 @@ function connect() {
   if (!firebaseConfig) throw new Error('Paylaşım henüz kurulmadı.');
   const app = initializeApp(firebaseConfig);
   const auth = createAuth(app);
+  auth.languageCode = 'tr';
   const db = getFirestore(app);
   if (useEmulator) {
     connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true });
@@ -40,11 +44,94 @@ function withTimeout<T>(work: Promise<T>): Promise<T> {
 // dediğimiz şey gerçekten karşı tarafa ulaşmış olur.
 const write = <T>(body: (tx: Transaction) => Promise<T>) => withTimeout(runTransaction(conn().db, body));
 
-export async function signIn(): Promise<string> {
-  const { auth } = conn();
-  await auth.authStateReady();
-  return auth.currentUser?.uid ?? (await withTimeout(signInAnonymously(auth))).user.uid;
+let entering: Promise<string> | null = null;
+
+/** Hesabı yoksa üyeliksiz bir kimlik açar. Aynı anda iki kimlik açılmaz. */
+export function signIn(): Promise<string> {
+  return (entering ??= (async () => {
+    const { auth } = conn();
+    await auth.authStateReady();
+    return auth.currentUser?.uid ?? (await withTimeout(signInAnonymously(auth))).user.uid;
+  })().finally(() => { entering = null; }));
 }
+
+export type User = { uid: string; email: string | null };
+
+export const watchUser = (onUser: (user: User) => void, onError: (e: unknown) => void) =>
+  onAuthStateChanged(conn().auth, (user) => {
+    if (user) onUser({ uid: user.uid, email: user.email });
+    else signIn().catch(onError);
+  });
+
+const AUTH_PROBLEMS: Record<string, string> = {
+  'auth/email-already-in-use': 'Bu e-postayla zaten bir hesap var. "Giriş yap" bölümünü dene.',
+  'auth/invalid-email': 'Bu e-posta adresi hatalı görünüyor.',
+  'auth/missing-email': 'E-posta adresini yaz.',
+  'auth/weak-password': 'Bu şifre çok kolay. En az 6 karakter kullan.',
+  'auth/password-does-not-meet-requirements': 'Bu şifre çok kolay. Daha uzun bir şifre seç.',
+  'auth/invalid-credential': 'E-posta ya da şifre hatalı.',
+  'auth/wrong-password': 'E-posta ya da şifre hatalı.',
+  'auth/user-not-found': 'E-posta ya da şifre hatalı.',
+  'auth/too-many-requests': 'Çok fazla deneme yapıldı. Biraz bekleyip tekrar dene.',
+  'auth/network-request-failed': 'İnternete ulaşamadım. Bağlantını kontrol edip tekrar dene.',
+  'auth/operation-not-allowed': 'Hesap açma henüz etkin değil.',
+};
+
+const explain = (e: unknown): never => {
+  const text = AUTH_PROBLEMS[(e as { code?: string }).code ?? ''];
+  throw text ? new Error(text) : e;
+};
+
+/** Üyeliksiz kimliği hesaba çevirir. Kimlik değişmediği için iddialar yerinde kalır. */
+export async function register(email: string, password: string): Promise<User> {
+  await signIn();
+  const user = conn().auth.currentUser!;
+  await withTimeout(linkWithCredential(user, EmailAuthProvider.credential(email, password))).catch(explain);
+  return { uid: user.uid, email };
+}
+
+export const logIn = (email: string, password: string) =>
+  withTimeout(signInWithEmailAndPassword(conn().auth, email, password)).catch(explain);
+
+export const logOut = () => signOut(conn().auth);
+
+export const resetPassword = (email: string) => withTimeout(sendPasswordResetEmail(conn().auth, email)).catch(explain);
+
+/** Bu telefondaki üyeliksiz kimlik, iddialardaki yerini bu e-postanın hesabına bırakır. */
+export const allowMove = (from: string, email: string) =>
+  write(async (tx) => { tx.set(doc(conn().db, 'handovers', from), { email }); });
+
+/** Bırakılan yeri hesap devralır. */
+export async function moveBet(id: string, from: string, to: string) {
+  try {
+    await write(async (tx) => {
+      const bet = (await tx.get(betRef(id))).data() as Bet | undefined;
+      // Hesap iddianın öbür tarafıysa kimse kendisiyle iddiaya girmiş olmasın.
+      if (!bet || !bet.members.includes(from) || bet.members.includes(to)) return;
+      tx.update(betRef(id), { members: bet.members.map((m) => (m === from ? to : m)) });
+    });
+  } catch (e) {
+    // Silinmiş ya da zaten taşınmış iddia için tekrar denemeye gerek yok.
+    if ((e as { code?: string }).code !== 'permission-denied') throw e;
+  }
+}
+
+const accountRef = (uid: string) => doc(conn().db, 'users', uid);
+const backupRef = (uid: string, id: string) => doc(conn().db, 'users', uid, 'bets', id);
+
+export async function readBackup(uid: string): Promise<{ name: string; bets: Bet[] }> {
+  const [account, bets] = await withTimeout(
+    Promise.all([getDoc(accountRef(uid)), getDocsFromServer(collection(conn().db, 'users', uid, 'bets'))]),
+  );
+  return { name: (account.data()?.name as string) ?? '', bets: bets.docs.map((d) => d.data() as Bet) };
+}
+
+export const writeBackup = (uid: string, name: string | null, bets: Bet[], removed: string[]) =>
+  write(async (tx) => {
+    if (name) tx.set(accountRef(uid), { name });
+    for (const bet of bets) tx.set(backupRef(uid, bet.id), bet);
+    for (const id of removed) tx.delete(backupRef(uid, id));
+  });
 
 export const watchBets = (uid: string, onBets: (bets: Bet[]) => void, onError: (e: Error) => void) =>
   onSnapshot(

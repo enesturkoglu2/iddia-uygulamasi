@@ -87,3 +87,51 @@ describe('sonuç', () => {
     await assertSucceeds(updateDoc(as('enes'), { paidAt: 5 }));
   });
 });
+
+describe('hesaba geçiş', () => {
+  const account = (uid: string, email: string) => env.authenticatedContext(uid, { email }).firestore();
+  const handover = (db: ReturnType<typeof account>, from: string) => doc(db, 'handovers', from);
+  const anon = (uid: string) => env.authenticatedContext(uid).firestore();
+  const seat = (db: ReturnType<typeof account>, members: string[]) => updateDoc(doc(db, 'bets', ID), { members });
+
+  it('izin verilmeden kimse başkasının yerine geçemez', async () => {
+    await seed(signed);
+    await assertFails(seat(account('hesap', 'e@x.co'), ['hesap', 'mert']));
+    await assertFails(setDoc(handover(account('hesap', 'e@x.co'), 'enes'), { email: 'e@x.co' }));
+  });
+  it('yalnızca izin verilen e-posta, yalnızca bırakılan yere geçer', async () => {
+    await seed(signed);
+    await assertSucceeds(setDoc(handover(anon('enes'), 'enes'), { email: 'e@x.co' }));
+    await assertFails(getDoc(doc(account('hirsiz', 'h@x.co'), 'bets', ID)));
+    await assertFails(seat(account('hirsiz', 'h@x.co'), ['hirsiz', 'mert']));
+    await assertFails(seat(anon('hesap'), ['hesap', 'mert']));
+    const db = account('hesap', 'e@x.co');
+    await assertSucceeds(getDoc(doc(db, 'bets', ID)));
+    await assertFails(seat(db, ['enes', 'hesap']));
+    await assertFails(seat(db, ['hesap', 'baskasi']));
+    await assertFails(updateDoc(doc(db, 'bets', ID), { members: ['hesap', 'mert'], claimA: 'a' }));
+    await assertSucceeds(seat(db, ['hesap', 'mert']));
+    await assertSucceeds(updateDoc(doc(db, 'bets', ID), { claimA: 'a' }));
+    await assertFails(getDoc(as('enes')));
+  });
+  it('davet edilen ve imza bekleyen taraf da geçebilir', async () => {
+    await seed(signed);
+    await assertSucceeds(setDoc(handover(anon('mert'), 'mert'), { email: 'm@x.co' }));
+    await assertSucceeds(seat(account('mhesap', 'm@x.co'), ['enes', 'mhesap']));
+    await seed(waiting);
+    await assertSucceeds(setDoc(handover(anon('enes'), 'enes'), { email: 'e@x.co' }));
+    await assertSucceeds(seat(account('hesap', 'e@x.co'), ['hesap']));
+  });
+  it('kimse iki tarafı birden alamaz', async () => {
+    await seed(signed);
+    await assertSucceeds(setDoc(handover(anon('mert'), 'mert'), { email: 'e@x.co' }));
+    await assertFails(seat(account('enes', 'e@x.co'), ['enes', 'enes']));
+  });
+  it('yedeği yalnızca sahibi görür', async () => {
+    const backup = (uid: string) => doc(anon(uid), 'users', 'enes', 'bets', ID);
+    await assertSucceeds(setDoc(backup('enes'), waiting));
+    await assertFails(getDoc(backup('mert')));
+    await assertFails(setDoc(backup('mert'), waiting));
+    await assertFails(getDoc(doc(anon('mert'), 'users', 'enes')));
+  });
+});
