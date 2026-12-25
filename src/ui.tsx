@@ -6,7 +6,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
-import { color, font } from './theme';
+import { color, font, useGround } from './theme';
 
 const textStyles = StyleSheet.create({
   body: { fontFamily: font.body, fontSize: 16, lineHeight: 22, color: color.ink },
@@ -25,6 +25,7 @@ type ButtonProps = { label: string; onPress: () => void; disabled?: boolean; ton
 
 export function Button({ label, onPress, disabled, tone = 'blue', style }: ButtonProps) {
   const outline = tone === 'outline';
+  const ground = useGround();
   return (
     <Pressable
       accessibilityRole="button"
@@ -33,12 +34,12 @@ export function Button({ label, onPress, disabled, tone = 'blue', style }: Butto
       onPress={onPress}
       style={({ pressed }) => [
         styles.button,
-        disabled ? { backgroundColor: color.disabled } : outline ? styles.outline : FILLS[tone as 'blue' | 'ink'],
+        disabled ? { backgroundColor: ground.disabled } : outline ? styles.outline : FILLS[tone as 'blue' | 'ink'],
         pressed && styles.pressed,
         style,
       ]}
     >
-      <Text style={[styles.buttonText, { color: disabled ? color.disabledText : outline ? color.ink : color.white }]}>{label}</Text>
+      <Text style={[styles.buttonText, { color: disabled ? ground.disabledText : outline ? color.ink : color.white }]}>{label}</Text>
     </Pressable>
   );
 }
@@ -70,12 +71,13 @@ export function ConfirmLink({ label, confirm, onConfirm }: { label: string; conf
 }
 
 export function Pill({ label, on, onPress }: { label: string; on: boolean; onPress: () => void }) {
+  const ground = useGround();
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityState={{ selected: on }}
       onPress={onPress}
-      style={[styles.pill, on && { backgroundColor: color.ink, borderColor: color.ink }]}
+      style={[styles.pill, { borderColor: ground.line }, on && { backgroundColor: color.ink, borderColor: color.ink }]}
     >
       <Text style={{ fontFamily: font.semibold, fontSize: 16, color: on ? color.white : color.ink, textAlign: 'center' }}>{label}</Text>
     </Pressable>
@@ -86,8 +88,9 @@ type ChoiceProps<V> = { options: [value: V, label: string][]; value: V | null; o
 
 /** Yan yana seçenekler, seçili olan öne çıkar. */
 export function Choice<V>({ options, value, onChange }: ChoiceProps<V>) {
+  const ground = useGround();
   return (
-    <View style={styles.choice}>
+    <View style={[styles.choice, { borderColor: ground.line }]}>
       {options.map(([v, label]) => {
         const on = v === value;
         return (
@@ -103,6 +106,7 @@ export function Choice<V>({ options, value, onChange }: ChoiceProps<V>) {
 
 export function Field({ label, hint, ...input }: TextInputProps & { label: string; hint?: string }) {
   const [focused, setFocused] = useState(false);
+  const ground = useGround();
   return (
     <View style={{ gap: 8 }}>
       <T kind="label">{label}</T>
@@ -112,7 +116,7 @@ export function Field({ label, hint, ...input }: TextInputProps & { label: strin
         {...input}
         onFocus={(e) => { setFocused(true); input.onFocus?.(e); }}
         onBlur={(e) => { setFocused(false); input.onBlur?.(e); }}
-        style={[inputStyle, input.multiline && styles.inputBig, focused && { borderColor: color.blue, outlineWidth: 0 }]}
+        style={[inputStyle, input.multiline && styles.inputBig, { borderColor: focused ? color.blue : ground.line, outlineWidth: 0 }]}
       />
       {hint ? <T kind="small">{hint}</T> : null}
     </View>
@@ -129,11 +133,12 @@ type ScreenProps = {
   children?: ReactNode;
 };
 
-export function Screen({ title, onBack, background = color.pink, locked, footer, children }: ScreenProps) {
+export function Screen({ title, onBack, background, locked, footer, children }: ScreenProps) {
   const insets = useSafeAreaInsets();
   const goBack = useGoBack();
+  const ground = useGround();
   return (
-    <View style={{ flex: 1, backgroundColor: background }}>
+    <View style={{ flex: 1, backgroundColor: background ?? ground.base }}>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.column}>
         <View style={[styles.header, { paddingTop: insets.top + 8 }]}>
           <Pressable accessibilityRole="button" accessibilityLabel="Geri" onPress={onBack ?? goBack} style={styles.back}>
@@ -188,9 +193,30 @@ export function Problem({ children }: { children: string | null }) {
   return children ? <T accessibilityLiveRegion="polite" style={{ color: color.red, fontFamily: font.semibold }}>{children}</T> : null;
 }
 
+/** Liste boşken onun yerinde duran kutu. */
+export function Empty({ title, children }: { title: string; children: string }) {
+  const ground = useGround();
+  return (
+    <View style={[styles.empty, { borderColor: ground.line }]}>
+      <T kind="heading" style={{ textAlign: 'center' }}>{title}</T>
+      <T style={{ textAlign: 'center' }}>{children}</T>
+    </View>
+  );
+}
+
+/** Satırları yırtma çizgisiyle ayrılan beyaz kağıt. */
+export function Paper({ children }: { children: ReactNode }) {
+  const ground = useGround();
+  return <View style={[styles.paper, { borderBottomColor: ground.shade }]}>{children}</View>;
+}
+
+export function useRowLine() {
+  return { borderTopWidth: 2, borderStyle: 'dashed', borderColor: useGround().base } as const;
+}
+
 /** Tarih kutusu da aynı görünür. */
 export const inputStyle = {
-  minHeight: 52, borderWidth: 2, borderColor: color.line, borderRadius: 14, paddingHorizontal: 14, backgroundColor: color.white,
+  minHeight: 52, borderWidth: 2, borderRadius: 14, paddingHorizontal: 14, backgroundColor: color.white,
   fontFamily: font.body, fontSize: 16, color: color.ink,
 } as const;
 
@@ -208,9 +234,11 @@ const styles = StyleSheet.create({
   pressed: { transform: [{ translateY: 2 }], opacity: 0.88 },
   buttonText: { fontFamily: font.bold, fontSize: 18, textAlign: 'center' },
   link: { minHeight: 44, justifyContent: 'center', alignSelf: 'flex-start' },
-  pill: { minHeight: 44, paddingHorizontal: 16, borderWidth: 2, borderColor: color.line, borderRadius: 22, backgroundColor: color.white, justifyContent: 'center' },
-  choice: { flexDirection: 'row', backgroundColor: color.white, borderRadius: 14, borderWidth: 2, borderColor: color.line, padding: 3, gap: 3 },
+  pill: { minHeight: 44, paddingHorizontal: 16, borderWidth: 2, borderRadius: 22, backgroundColor: color.white, justifyContent: 'center' },
+  choice: { flexDirection: 'row', backgroundColor: color.white, borderRadius: 14, borderWidth: 2, padding: 3, gap: 3 },
   option: { flex: 1, minHeight: 44, borderRadius: 9, paddingHorizontal: 6, alignItems: 'center', justifyContent: 'center' },
   optionText: { fontFamily: font.semibold, fontSize: 16, textAlign: 'center' },
+  empty: { borderWidth: 2, borderStyle: 'dashed', borderRadius: 16, paddingHorizontal: 24, paddingVertical: 44, gap: 8, marginTop: 4 },
+  paper: { backgroundColor: color.white, borderRadius: 16, borderBottomWidth: 3 },
   inputBig: { minHeight: 84, paddingVertical: 12, textAlignVertical: 'top', fontFamily: font.heading, fontSize: 22, lineHeight: 28 },
 });

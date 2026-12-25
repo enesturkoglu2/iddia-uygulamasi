@@ -9,7 +9,7 @@ import { GroupSlip } from './GroupSlip';
 import { shareGroupInvite } from './invite';
 import { useStore } from './store';
 import { color } from './theme';
-import { Button, ConfirmLink, LinkButton, Pill, Problem, Screen, T, useTask } from './ui';
+import { Button, ConfirmLink, LinkButton, Paper, Pill, Problem, Screen, T, useRowLine, useTask } from './ui';
 
 const TITLES = { waiting: 'İmzalar toplanıyor', active: 'İddia sürüyor', due: 'Günü geldi', done: 'Sonuç' };
 
@@ -112,6 +112,7 @@ function Outcome({ group, mine }: { group: Group; mine: boolean }) {
 function Debts({ group, uid }: { group: Group; uid: string }) {
   const { payGroup } = useStore();
   const { busy, problem, run } = useTask();
+  const line = useRowLine();
   const iWon = iWonGroup(group, uid);
   const winners = namesOf(winnersOf(group), uid);
 
@@ -120,9 +121,9 @@ function Debts({ group, uid }: { group: Group; uid: string }) {
       <T kind="title">{iWon ? 'Size borçlular' : group.paid[uid] ? 'Sözünü tuttun' : 'Borçlusun'}</T>
       <T>{iWon ? group.stake : `${group.stake}. Kazananlar: ${winners}`}</T>
       <Problem>{problem}</Problem>
-      <View style={styles.paper}>
+      <Paper>
         {losersOf(group).map(([id, p], i) => (
-          <View key={id} style={[styles.row, i > 0 && styles.line]}>
+          <View key={id} style={[styles.row, i > 0 && line]}>
             <Avatar name={p.name} size={36} />
             <T kind="label" style={{ flex: 1 }}>{id === uid ? 'Sen' : p.name}</T>
             {group.paid[id] ? <T kind="label" style={{ color: color.blue }}>Ödendi</T>
@@ -130,14 +131,12 @@ function Debts({ group, uid }: { group: Group; uid: string }) {
               : <T kind="label" style={{ color: color.red }}>Ödenmedi</T>}
           </View>
         ))}
-      </View>
+      </Paper>
       {iWon || group.paid[uid] ? null : <T kind="small">Borcunu ödeyince kazananlardan biri buradan işaretler.</T>}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  paper: { backgroundColor: color.white, borderRadius: 16, borderBottomWidth: 3, borderBottomColor: color.pinkShade },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 18, paddingVertical: 8, minHeight: 60 },
-  line: { borderTopWidth: 2, borderStyle: 'dashed', borderColor: color.pink },
 });

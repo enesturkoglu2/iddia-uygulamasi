@@ -8,7 +8,7 @@ import { GroupSlip } from '../../src/GroupSlip';
 import { Logo } from '../../src/Logo';
 import { shareCard } from '../../src/shareCard';
 import { useStore } from '../../src/store';
-import { color, font } from '../../src/theme';
+import { color, font, Ground, grounds } from '../../src/theme';
 import { formatDate } from '../../src/turkce';
 import { Button, Problem, Screen, T, useTask } from '../../src/ui';
 
@@ -89,29 +89,32 @@ function CardScreen({ label, value, paid, children }: CardProps) {
       }
     >
       <T>Bu resmi gruba at, herkes şahit olsun. İmzalarınız da resimde görünür.</T>
-      {/* collapsable: Android görünmeyen kutuyu silerse resim çekilemez. */}
-      <View ref={card} collapsable={false} style={{ backgroundColor: color.pink }}>
-        <View style={{ padding: 20, gap: 16 }}>
-          <Logo size={24} />
-          {children}
-        </View>
-        <View style={styles.band}>
-          <View style={{ flex: 1 }}>
-            <T style={styles.bandLabel}>{label}</T>
-            <T numberOfLines={3} style={styles.bandValue}>{value}</T>
+      {/* Paylaşılan kart, kişi hangi rengi seçerse seçsin uygulamanın kendi renginde. */}
+      <Ground value={grounds.pink}>
+        {/* collapsable: Android görünmeyen kutuyu silerse resim çekilemez. */}
+        <View ref={card} collapsable={false} style={{ backgroundColor: grounds.pink.base }}>
+          <View style={{ padding: 20, gap: 16 }}>
+            <Logo size={24} />
+            {children}
           </View>
-          {paid === null ? null : (
-            <T style={[styles.status, { backgroundColor: paid ? color.blue : color.red }]}>{paid ? 'Ödendi' : 'Ödenmedi'}</T>
-          )}
+          <View style={styles.band}>
+            <View style={{ flex: 1 }}>
+              <T style={styles.bandLabel}>{label}</T>
+              <T numberOfLines={3} style={styles.bandValue}>{value}</T>
+            </View>
+            {paid === null ? null : (
+              <T style={[styles.status, { backgroundColor: paid ? color.blue : color.red }]}>{paid ? 'Ödendi' : 'Ödenmedi'}</T>
+            )}
+          </View>
         </View>
-      </View>
+      </Ground>
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
   band: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: color.ink, paddingHorizontal: 20, paddingVertical: 16 },
-  bandLabel: { color: color.pink, fontSize: 14, lineHeight: 18 },
+  bandLabel: { color: grounds.pink.base, fontSize: 14, lineHeight: 18 },
   bandValue: { color: color.white, fontFamily: font.title, fontSize: 26, lineHeight: 31 },
   status: { color: color.white, fontFamily: font.bold, paddingHorizontal: 14, paddingVertical: 7, borderRadius: 18, overflow: 'hidden' },
 });

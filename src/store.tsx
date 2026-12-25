@@ -10,6 +10,7 @@ import {
 import { left, type Group, type Person } from './group';
 import { askPermission, syncReminders } from './notifications';
 import * as remote from './remote';
+import { Ground, grounds, type GroundName } from './theme';
 
 // Uygulamanın eski adından kalma; değişirse telefonlardaki kayıtlar okunamaz.
 const KEY = 'sozumsoz/v1';
@@ -18,6 +19,8 @@ const KEY = 'sozumsoz/v1';
 type Move = { from: string; ids: string[]; groups?: string[] };
 
 type Saved = {
+  /** Seçilen arka plan rengi, yalnızca bu telefonda durur. */
+  ground: GroundName;
   name: string;
   uid: string | null;
   /** Hesap açılmadıysa null. */
@@ -27,7 +30,7 @@ type Saved = {
   groups: Group[];
   move: Move | null;
 };
-const EMPTY: Saved = { name: '', uid: null, email: null, bets: [], groups: [], move: null };
+const EMPTY: Saved = { ground: 'pink', name: '', uid: null, email: null, bets: [], groups: [], move: null };
 
 type Store = Omit<Saved, 'move'> & {
   today: string;
@@ -36,6 +39,7 @@ type Store = Omit<Saved, 'move'> & {
   /** Telefondaki iddiaların hepsi hesapta mı? */
   backedUp: boolean;
   setName: (name: string) => void;
+  setGround: (ground: GroundName) => void;
   create: (draft: Draft, signature: string) => string;
   signHere: (id: string, signature: string) => void;
   invite: (id: string) => Promise<void>;
@@ -206,6 +210,8 @@ export function StoreProvider({ children, onReady }: { children: ReactNode; onRe
     };
 
     return {
+      setGround: (ground: GroundName) => change((s) => ({ ...s, ground })),
+
       setName: (name: string) => change((s) => ({ ...s, name: name.trim() })),
 
       create: (d: Draft, signature: string) => {
@@ -328,7 +334,7 @@ export function StoreProvider({ children, onReady }: { children: ReactNode; onRe
         await syncAccount();
         // Önce telefon temizlenir ki ardından gelen yeni kimliğin üstüne yazılmasın.
         backup.current = null;
-        change(() => EMPTY);
+        change((s) => ({ ...EMPTY, ground: s.ground }));
         await remote.logOut();
       }),
     };
@@ -338,7 +344,11 @@ export function StoreProvider({ children, onReady }: { children: ReactNode; onRe
     () => (saved ? { ...saved, ...actions, groups: myGroups(saved), today, syncProblem, backedUp } : null),
     [saved, actions, today, syncProblem, backedUp],
   );
-  return value ? <Context value={value}>{children}</Context> : null;
+  return value ? (
+    <Context value={value}>
+      <Ground value={grounds[value.ground]}>{children}</Ground>
+    </Context>
+  ) : null;
 }
 
 /** Hesap değişirken liste kısa süre eski kimliğe ait kalabilir; ekranlar yalnızca benim olduğum grupları görür. */

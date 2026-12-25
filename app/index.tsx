@@ -11,8 +11,8 @@ import { canStart, groupStatus, iWonGroup, peopleOf, settledFor, sideClaim, type
 import { Logo } from '../src/Logo';
 import { Scoreboard } from '../src/Scoreboard';
 import { perspective, useStore } from '../src/store';
-import { color } from '../src/theme';
-import { Button, Choice, Field, LinkButton, Problem, T } from '../src/ui';
+import { color, useGround } from '../src/theme';
+import { Button, Choice, Empty, Field, LinkButton, Problem, T } from '../src/ui';
 
 const countdown = (today: string, date: string): Stub => ({ big: String(daysBetween(today, date)), text: 'gün kaldı', tone: 'blue' });
 
@@ -89,6 +89,7 @@ export default function Home() {
   const { name, uid, email, bets, groups, today, syncProblem } = useStore();
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const ground = useGround();
   const [tab, setTab] = useState<Tab>('open');
   const finished = tab === 'done';
 
@@ -114,7 +115,7 @@ export default function Home() {
   ));
 
   return (
-    <View style={{ flex: 1, backgroundColor: color.pink }}>
+    <View style={{ flex: 1, backgroundColor: ground.base }}>
       <ScrollView
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={[styles.page, { paddingTop: insets.top + 12, paddingBottom: 24 }]}
@@ -134,12 +135,9 @@ export default function Home() {
             <Problem>{syncProblem}</Problem>
 
             {tab === 'score' ? <Scoreboard /> : shown.length === 0 ? (
-              <View style={styles.empty}>
-                <T kind="heading" style={{ textAlign: 'center' }}>{finished ? 'Biten iddian yok.' : 'Süren iddian yok.'}</T>
-                <T style={{ textAlign: 'center' }}>
-                  {finished ? 'Sonucu kesinleşen iddialar burada durur.' : 'Biri "bak görürsün" dediğinde Yeni iddia düğmesine bas.'}
-                </T>
-              </View>
+              <Empty title={finished ? 'Biten iddian yok.' : 'Süren iddian yok.'}>
+                {finished ? 'Sonucu kesinleşen iddialar burada durur.' : 'Biri "bak görürsün" dediğinde Yeni iddia düğmesine bas.'}
+              </Empty>
             ) : (
               <>
                 {mine.length ? <T kind="heading">Sıra sende</T> : null}
@@ -180,7 +178,6 @@ const styles = StyleSheet.create({
   page: { ...COLUMN, flexGrow: 1, paddingHorizontal: 20, gap: 14 },
   header: { flexDirection: 'row', gap: 8, justifyContent: 'space-between', alignItems: 'center', minHeight: 48 },
   account: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center', marginRight: -4 },
-  empty: { borderWidth: 2, borderStyle: 'dashed', borderColor: color.line, borderRadius: 16, paddingHorizontal: 24, paddingVertical: 44, gap: 8, marginTop: 4 },
   tip: { backgroundColor: color.white, borderRadius: 16, padding: 16, paddingBottom: 6, gap: 6, marginBottom: 8 },
   footer: { ...COLUMN, paddingHorizontal: 20, paddingTop: 10 },
 });

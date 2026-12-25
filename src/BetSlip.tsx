@@ -3,7 +3,7 @@ import { StyleSheet, View } from 'react-native';
 import Animated, { Keyframe } from 'react-native-reanimated';
 import Svg, { Path } from 'react-native-svg';
 import { SignatureView } from './Signature';
-import { color, font } from './theme';
+import { color, font, useGround } from './theme';
 import { formatDate } from './turkce';
 import { T } from './ui';
 
@@ -21,6 +21,7 @@ type Props = {
 
 /** İmzalı iddia kağıdı: alt kenarı fiş gibi tırtıklı. */
 export function BetSlip({ text, stake, date, sides = [], stamp, children }: Props) {
+  const ground = useGround();
   const rows: [string, string][] = [...sides, ['Neyine', stake], ['Günü', formatDate(date)]];
   return (
     <View style={stamp ? { marginBottom: 26 } : null}>
@@ -36,10 +37,10 @@ export function BetSlip({ text, stake, date, sides = [], stamp, children }: Prop
             ))}
           </View>
         </View>
-        <View style={styles.tear}>{children}</View>
+        <View style={[styles.tear, { borderColor: ground.shade }]}>{children}</View>
       </View>
       <Svg width="100%" height={13} viewBox="0 0 240 13" preserveAspectRatio="none" style={{ marginTop: -1 }}>
-        <Path d={ZIGZAG} fill={color.pinkShade} transform="translate(0 3)" />
+        <Path d={ZIGZAG} fill={ground.shade} transform="translate(0 3)" />
         <Path d={ZIGZAG} fill={color.white} />
       </Svg>
       {stamp ? <StampMark {...stamp} /> : null}
@@ -94,7 +95,7 @@ export function Sides({ columns }: { columns: { yes: boolean; title: string; sig
 
 const styles = StyleSheet.create({
   paper: { backgroundColor: color.white, borderTopLeftRadius: 16, borderTopRightRadius: 16 },
-  tear: { borderTopWidth: 2, borderStyle: 'dashed', borderColor: color.pinkShade, paddingHorizontal: 20, paddingTop: 16, paddingBottom: 14 },
+  tear: { borderTopWidth: 2, borderStyle: 'dashed', paddingHorizontal: 20, paddingTop: 16, paddingBottom: 14 },
   side: { alignSelf: 'flex-start', borderRadius: 8, paddingHorizontal: 10, paddingVertical: 4 },
   stamp: {
     position: 'absolute', right: 14, maxWidth: '90%', bottom: -26, transform: [TILT], borderWidth: 4,

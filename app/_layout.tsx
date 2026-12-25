@@ -10,13 +10,14 @@ import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useState } from 'react';
 import { useOpenFromNotification } from '../src/notifications';
 import { StoreProvider } from '../src/store';
-import { color } from '../src/theme';
+import { useGround } from '../src/theme';
 
 SplashScreen.preventAutoHideAsync();
 
 function Screens() {
   useOpenFromNotification();
-  return <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: color.pink } }} />;
+  const ground = useGround();
+  return <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: ground.base } }} />;
 }
 
 export default function Layout() {

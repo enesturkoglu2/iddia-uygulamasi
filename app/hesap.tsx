@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { View } from 'react-native';
 import { resetPassword } from '../src/remote';
 import { useStore } from '../src/store';
-import { color } from '../src/theme';
+import { color, grounds, type GroundName } from '../src/theme';
 import { Button, Choice, Field, LinkButton, Problem, Screen, T, useGoBack, useTask } from '../src/ui';
 
 const MIN_PASSWORD = 6;
@@ -53,6 +53,7 @@ function SignIn() {
           setSentTo(to);
         })} />
       )}
+      <GroundChoice />
     </Screen>
   );
 }
@@ -81,6 +82,17 @@ function SignedIn({ email }: { email: string }) {
           </View>
         </View>
       ) : <LinkButton tone={color.red} label="Çıkış yap" onPress={() => setConfirming(true)} />}
+      <GroundChoice />
     </Screen>
+  );
+}
+
+function GroundChoice() {
+  const { ground, setGround } = useStore();
+  return (
+    <View style={{ gap: 8, marginTop: 8 }}>
+      <T kind="label">Arka plan rengi</T>
+      <Choice<GroundName> options={[['pink', grounds.pink.name], ['blue', grounds.blue.name]]} value={ground} onChange={setGround} />
+    </View>
   );
 }
