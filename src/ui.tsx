@@ -70,6 +70,22 @@ export function ConfirmLink({ label, confirm, onConfirm }: { label: string; conf
   );
 }
 
+type AskProps = { question: string; yes: string; busy: boolean; onYes: () => void; onNo: () => void };
+
+/** Geri alınamayan bir düğmeye basılınca sorar. */
+export function Ask({ question, yes, busy, onYes, onNo }: AskProps) {
+  return (
+    <View style={{ gap: 12 }}>
+      <T kind="heading">{question}</T>
+      <T>Bunu sonra geri alamazsın.</T>
+      <View style={{ flexDirection: 'row', gap: 10 }}>
+        <Button style={{ flex: 1 }} tone="outline" label="Vazgeç" disabled={busy} onPress={onNo} />
+        <Button style={{ flex: 1 }} label={yes} disabled={busy} onPress={onYes} />
+      </View>
+    </View>
+  );
+}
+
 export function Pill({ label, on, onPress }: { label: string; on: boolean; onPress: () => void }) {
   const ground = useGround();
   return (

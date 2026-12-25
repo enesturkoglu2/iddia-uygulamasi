@@ -10,7 +10,7 @@ import { shareInvite } from '../../src/invite';
 import { isSigned, NO_INK, SignaturePad, type Ink } from '../../src/Signature';
 import { perspective, useStore } from '../../src/store';
 import { dative, genitive } from '../../src/turkce';
-import { Button, ConfirmLink, LinkButton, Problem, Screen, T, useTask } from '../../src/ui';
+import { Ask, Button, ConfirmLink, LinkButton, Problem, Screen, T, useTask } from '../../src/ui';
 
 const TITLES = { waiting: 'İmza bekleniyor', active: 'İddia sürüyor', due: 'Günü geldi', done: 'Sonuç' };
 
@@ -187,13 +187,22 @@ function Done({ bet, friend, iWon }: { bet: StoredBet; friend: string; iWon: boo
   const { busy, problem, run } = useTask();
   // Paylaşılan iddiada borcun kapandığını alacaklı söyler.
   const canMark = iWon || !bet.shared;
+  const [asking, setAsking] = useState(false);
+  if (asking && !bet.paidAt) {
+    return (
+      <>
+        <Problem>{problem}</Problem>
+        <Ask question={iWon ? `${friend} borcunu ödedi mi?` : 'Borcunu ödedin mi?'} yes="Evet, ödendi" busy={busy}
+          onYes={() => run(() => pay(bet.id))} onNo={() => setAsking(false)} />
+      </>
+    );
+  }
   return (
     <>
       <T kind="title">{bet.paidAt ? 'Söz tutuldu' : iWon ? `${friend} sana borçlu` : `${dative(friend)} borçlusun`}</T>
       <T>{bet.stake}</T>
-      <Problem>{problem}</Problem>
       {bet.paidAt ? <Button label="Ödendi" disabled onPress={() => {}} />
-        : canMark ? <Button label="Ödendi olarak işaretle" disabled={busy} onPress={() => run(() => pay(bet.id))} />
+        : canMark ? <Button label="Ödendi olarak işaretle" onPress={() => setAsking(true)} />
         : <T kind="small">Borcunu ödeyince {friend} buradan "Ödendi" diye işaretler.</T>}
     </>
   );

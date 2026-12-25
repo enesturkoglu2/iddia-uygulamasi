@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { remindersFor, scoreboard } from './domain';
-import { canStart, groupStatus, joined, left, movedSeat, outcome, settledFor, type Group, type Person } from './group';
+import { canStart, groupStatus, joined, left, movedSeat, outcome, settledAt, type Group, type Person } from './group';
 
 let order = 0;
 const person = (name: string, yes: boolean): Person => ({ name, signature: 'M0 0 L9 9', signedAt: ++order, yes });
@@ -35,11 +35,12 @@ describe('grup', () => {
     expect([enes.won, enes.lost]).toEqual([1, 0]);
     expect(enes.friends.map((f) => f.name)).toEqual(['Can', 'Mert']);
     expect(enes.owedToMe.map((d) => d.friend)).toEqual(['Can']);
-    expect(settledFor(g, 'enes')).toBe(false);
+    expect(settledAt(g, 'enes')).toBeNull();
+    expect(settledAt({ ...g, paid: { mert: 9, can: 20 } }, 'enes')).toBe(20);
     const can = scoreboard([], [g], 'can');
     expect([can.won, can.lost, can.iOwe[0].friend]).toEqual([0, 1, 'Enes, Ali']);
     expect(scoreboard([], [g], 'mert').iOwe).toEqual([]);
-    expect(settledFor(g, 'mert')).toBe(true);
+    expect(settledAt(g, 'mert')).toBe(9);
     expect(scoreboard([], [group()], 'enes').won).toBe(0);
   });
   it('hesaba geçince yeri, sahipliği ve borcu taşınır', () => {

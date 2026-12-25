@@ -55,9 +55,12 @@ export const losersOf = (g: Group) => { const won = outcome(g); return won === n
 
 export const iWonGroup = (g: Group, uid: string) => outcome(g) === g.people[uid].yes;
 
-/** Kazanan herkesin, kaybeden kendi borcunun kapanmasına bakar. */
-export const settledFor = (g: Group, uid: string) =>
-  iWonGroup(g, uid) ? losersOf(g).every(([id]) => g.paid[id]) : !!g.paid[uid];
+/** Borcun kapandığı an. Kazanan herkesin, kaybeden kendi borcunun kapanmasına bakar. */
+export function settledAt(g: Group, uid: string): number | null {
+  if (!iWonGroup(g, uid)) return g.paid[uid] ?? null;
+  const times = losersOf(g).map(([id]) => g.paid[id]);
+  return times.every(Boolean) ? Math.max(...times) : null;
+}
 
 /** "Sen, Mert, Elif" */
 export const namesOf = (people: [string, Person][], uid: string | null) =>

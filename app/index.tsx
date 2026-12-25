@@ -1,13 +1,14 @@
 import { useRouter } from 'expo-router';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Svg, { Path } from 'react-native-svg';
 import { Avatar } from '../src/Avatar';
 import { BetSlip, resultStamp, Sides } from '../src/BetSlip';
 import { BetTicket, type Stub } from '../src/BetTicket';
 import { sharingEnabled } from '../src/config';
-import { addDays, claimOf, daysBetween, disagreed, LIMITS, nameOf, statusOf, type StoredBet } from '../src/domain';
-import { canStart, groupStatus, iWonGroup, peopleOf, settledFor, sideClaim, type Group } from '../src/group';
+import { addDays, claimOf, daysBetween, disagreed, isOld, LIMITS, nameOf, statusOf, type StoredBet } from '../src/domain';
+import { canStart, groupStatus, iWonGroup, peopleOf, settledAt, sideClaim, type Group } from '../src/group';
 import { Logo } from '../src/Logo';
 import { Scoreboard } from '../src/Scoreboard';
 import { perspective, useStore } from '../src/store';
@@ -48,7 +49,7 @@ function groupStub(g: Group, uid: string, today: string): Stub {
     case 'active':
       return countdown(today, g.date);
     case 'done':
-      return result(iWonGroup(g, uid), settledFor(g, uid));
+      return result(iWonGroup(g, uid), !!settledAt(g, uid));
     case 'due':
       if (sideClaim(g, mine) !== null) return sideClaim(g, !mine) === null ? waitingFor('Onay bekleniyor') : myTurn('Anlaşma yok');
       if (sideClaim(g, !mine) !== null) return myTurn('Onayınızı bekliyor');
@@ -83,6 +84,22 @@ function Welcome() {
   );
 }
 
+/** Borcu kapanalı bir ay olanlar; liste kısa kalsın diye kapalı durur. */
+function Old({ count, children }: { count: number; children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} onPress={() => setOpen(!open)} style={styles.old}>
+        <T kind="heading">Eskiler ({count})</T>
+        <Svg width={22} height={22} viewBox="0 0 24 24" fill="none" style={{ transform: [{ rotate: open ? '180deg' : '0deg' }] }}>
+          <Path d="M5 9l7 7 7-7" stroke={color.ink} strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round" />
+        </Svg>
+      </Pressable>
+      {open ? children : null}
+    </>
+  );
+}
+
 type Tab = 'open' | 'done' | 'score';
 
 export default function Home() {
@@ -96,18 +113,21 @@ export default function Home() {
   const all = [
     ...bets.map((b) => {
       const friend = nameOf(b, perspective(b, uid).them);
-      return { ...b, done: statusOf(b, today) === 'done', who: `${friend} ile`, people: [friend], stub: betStub(b, uid, today) };
+      return { ...b, done: statusOf(b, today) === 'done', who: `${friend} ile`, people: [friend], stub: betStub(b, uid, today), settled: b.paidAt };
     }),
     ...groups.map((g) => ({
       ...g, done: groupStatus(g, today) === 'done', who: `Grup, ${g.members.length} kişi`,
       people: peopleOf(g).filter(([id]) => id !== uid).map(([, p]) => p.name), stub: groupStub(g, uid!, today),
+      settled: groupStatus(g, today) === 'done' ? settledAt(g, uid!) : null,
     })),
   ];
+  // Bitenlerde ödenmemiş olanlar üstte, sonra en yenisi.
   const shown = all
     .filter((b) => b.done === finished)
-    .sort((x, y) => (finished ? y.date.localeCompare(x.date) : x.date.localeCompare(y.date)));
+    .sort((x, y) => (finished ? +!!x.settled - +!!y.settled || y.date.localeCompare(x.date) : x.date.localeCompare(y.date)));
+  const old = shown.filter((b) => isOld(b.settled, today));
   const mine = shown.filter((b) => b.stub.myTurn);
-  const rest = shown.filter((b) => !b.stub.myTurn);
+  const rest = shown.filter((b) => !b.stub.myTurn && !old.includes(b));
 
   const tickets = (list: typeof shown) => list.map((b) => (
     <BetTicket key={b.id} text={b.text} stake={b.stake} who={b.who} people={b.people} stub={b.stub}
@@ -144,6 +164,7 @@ export default function Home() {
                 {tickets(mine)}
                 {mine.length && rest.length ? <T kind="heading" style={{ marginTop: 8 }}>Diğerleri</T> : null}
                 {tickets(rest)}
+                {old.length ? <Old count={old.length}>{tickets(old)}</Old> : null}
               </>
             )}
           </>
@@ -178,6 +199,7 @@ const styles = StyleSheet.create({
   page: { ...COLUMN, flexGrow: 1, paddingHorizontal: 20, gap: 14 },
   header: { flexDirection: 'row', gap: 8, justifyContent: 'space-between', alignItems: 'center', minHeight: 48 },
   account: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center', marginRight: -4 },
+  old: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 48, marginTop: 4 },
   tip: { backgroundColor: color.white, borderRadius: 16, padding: 16, paddingBottom: 6, gap: 6, marginBottom: 8 },
   footer: { ...COLUMN, paddingHorizontal: 20, paddingTop: 10 },
 });

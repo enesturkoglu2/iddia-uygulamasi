@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  scoreboard, fingerprint, mergeBackup, addDays, codeFromBytes, daysBetween, disagreed, draftProblem, mySide, parseCode, remindersFor, statusOf, winner,
+  scoreboard, fingerprint, isOld, mergeBackup, addDays, codeFromBytes, daysBetween, disagreed, draftProblem, mySide, parseCode, remindersFor, statusOf, winner,
   type StoredBet,
 } from './domain';
 import { dative, formatDate, genitive } from './turkce';
@@ -50,6 +50,15 @@ describe('tarih', () => {
     const d = { text: 'x', stake: 'y', friendName: '', date: '2026-12-25', aYes: true, group: false };
     expect(draftProblem(d, '2026-12-24')).toMatch(/Kiminle/);
     expect(draftProblem({ ...d, group: true }, '2026-12-24')).toBeNull();
+  });
+});
+
+describe('eskiler', () => {
+  it('borcu kapanalı 30 gün olan iddia eskilere iner, ödenmeyen inmez', () => {
+    const paid = new Date(2026, 10, 1, 23, 30).getTime();
+    expect(isOld(paid, '2026-11-30')).toBe(false);
+    expect(isOld(paid, '2026-12-01')).toBe(true);
+    expect(isOld(null, '2030-01-01')).toBe(false);
   });
 });
 

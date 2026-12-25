@@ -111,10 +111,11 @@ function Outcome({ group, mine }: { group: Group; mine: boolean }) {
 /** Borcun kapandığını kazananlardan biri söyler. */
 function Debts({ group, uid }: { group: Group; uid: string }) {
   const { payGroup } = useStore();
-  const { busy, problem, run } = useTask();
+  const { problem, run } = useTask();
   const line = useRowLine();
   const iWon = iWonGroup(group, uid);
   const winners = namesOf(winnersOf(group), uid);
+  const [asking, setAsking] = useState<string | null>(null);
 
   return (
     <View style={{ gap: 12 }}>
@@ -125,10 +126,20 @@ function Debts({ group, uid }: { group: Group; uid: string }) {
         {losersOf(group).map(([id, p], i) => (
           <View key={id} style={[styles.row, i > 0 && line]}>
             <Avatar name={p.name} size={36} />
-            <T kind="label" style={{ flex: 1 }}>{id === uid ? 'Sen' : p.name}</T>
+            <View style={{ flex: 1 }}>
+              <T kind="label">{id === uid ? 'Sen' : p.name}</T>
+              {asking === id && !group.paid[id] ? <T kind="small">Emin misin? Geri alamazsın.</T> : null}
+            </View>
             {group.paid[id] ? <T kind="label" style={{ color: color.blue }}>Ödendi</T>
-              : iWon ? <Pill label="Ödedi" on={busy} onPress={() => run(() => payGroup(group.id, id))} />
-              : <T kind="label" style={{ color: color.red }}>Ödenmedi</T>}
+              : !iWon ? <T kind="label" style={{ color: color.red }}>Ödenmedi</T>
+              : asking !== id ? <Pill label="Ödedi" on={false} onPress={() => setAsking(id)} />
+              : (
+                // Vazgeç üstte: "Ödedi"ye iki kez basan yanlışlıkla onaylamasın.
+                <View style={{ gap: 6 }}>
+                  <Pill label="Vazgeç" on={false} onPress={() => setAsking(null)} />
+                  <Pill label="Evet, ödedi" on onPress={() => run(() => payGroup(group.id, id))} />
+                </View>
+              )}
           </View>
         ))}
       </Paper>

@@ -66,6 +66,12 @@ export function daysBetween(from: string, to: string): number {
   return Math.round((utc(to) - utc(from)) / 86_400_000);
 }
 
+const OLD_AFTER_DAYS = 30;
+
+/** Borcu kapanalı çok olan iddia listede "Eskiler"e iner. Silinmez, skorda sayılır. */
+export const isOld = (settledAt: number | null, today: string) =>
+  settledAt !== null && daysBetween(toIso(new Date(settledAt)), today) >= OLD_AFTER_DAYS;
+
 /** İki taraf aynı kişiyi söylediyse kazanan, yoksa null. */
 export const winner = (b: Bet): Side | null => (b.claimA && b.claimA === b.claimB ? b.claimA : null);
 
