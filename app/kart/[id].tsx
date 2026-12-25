@@ -1,13 +1,12 @@
 import { useLocalSearchParams } from 'expo-router';
 import { useRef, type ReactNode } from 'react';
 import { StyleSheet, View, type HostInstance } from 'react-native';
-import { BetSlip, opinion } from '../../src/BetSlip';
+import { BetSlip, opinion, Sides } from '../../src/BetSlip';
 import { nameOf, other, toIso, winner } from '../../src/domain';
 import { losersOf, outcome, type Group } from '../../src/group';
 import { GroupSlip } from '../../src/GroupSlip';
 import { Logo } from '../../src/Logo';
 import { shareCard } from '../../src/shareCard';
-import { SignatureView } from '../../src/Signature';
 import { useStore } from '../../src/store';
 import { color, font } from '../../src/theme';
 import { formatDate } from '../../src/turkce';
@@ -39,14 +38,15 @@ export default function Card() {
     >
       <BetSlip
         text={bet.text} stake={bet.stake} date={bet.date}
-        sides={[[a, opinion(bet.aYes, false)], [b, opinion(!bet.aYes, false)]]}
         // Damgaya uzun ad sığmaz; tam ad imzanın altında yazıyor.
-        stamp={won ? `${nameOf(bet, won).split(' ')[0]} kazandı` : null}
+        stamp={won ? { text: `${nameOf(bet, won).split(' ')[0]} kazandı`, still: true } : null}
       >
-        <View style={{ flexDirection: 'row', gap: 16 }}>
-          <SignatureView path={bet.a.signature} name={a} />
-          <SignatureView path={bet.b.signature} name={b} />
-        </View>
+        <Sides
+          columns={[
+            { yes: bet.aYes, title: opinion(bet.aYes, false), signers: [{ id: 'a', name: a, signature: bet.a.signature }] },
+            { yes: !bet.aYes, title: opinion(!bet.aYes, false), signers: [{ id: 'b', name: b, signature: bet.b.signature }] },
+          ]}
+        />
       </BetSlip>
     </CardScreen>
   );
@@ -66,7 +66,7 @@ function GroupCard({ group, startedAt }: { group: Group; startedAt: number }) {
       value={done ? names : dayOf(startedAt)}
       paid={done ? !debtors.length : null}
     >
-      <GroupSlip group={group} stamp={done ? (happened ? 'Olur diyenler kazandı' : 'Olmaz diyenler kazandı') : null} />
+      <GroupSlip group={group} stamp={done ? { text: happened ? 'Olur diyenler kazandı' : 'Olmaz diyenler kazandı', still: true } : null} />
     </CardScreen>
   );
 }

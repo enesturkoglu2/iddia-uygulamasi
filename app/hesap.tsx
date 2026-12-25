@@ -3,7 +3,7 @@ import { View } from 'react-native';
 import { resetPassword } from '../src/remote';
 import { useStore } from '../src/store';
 import { color } from '../src/theme';
-import { Button, Field, LinkButton, Pill, Problem, Screen, T, useGoBack, useTask } from '../src/ui';
+import { Button, Choice, Field, LinkButton, Problem, Screen, T, useGoBack, useTask } from '../src/ui';
 
 const MIN_PASSWORD = 6;
 
@@ -35,10 +35,7 @@ function SignIn() {
       }
     >
       <T>Telefonunu değiştirsen ya da uygulamayı silsen de iddiaların geri gelir.</T>
-      <View style={{ flexDirection: 'row', gap: 8 }}>
-        <Pill square label="Yeni hesap" on={isNew} onPress={() => setIsNew(true)} />
-        <Pill square label="Hesabım var" on={!isNew} onPress={() => setIsNew(false)} />
-      </View>
+      <Choice options={[[true, 'Yeni hesap'], [false, 'Hesabım var']]} value={isNew} onChange={setIsNew} />
       {/* iPhone kutunun türüne ilk açılışta bakar; key, sekme değişince kutuları yeniler
           ki girişte kayıtlı şifreyi, yeni hesapta yeni şifreyi önersin. */}
       <Field key={isNew ? 'yeni-eposta' : 'eposta'} label="E-posta" value={email} onChangeText={(v) => { setEmail(v); setSentTo(null); }} keyboardType="email-address"

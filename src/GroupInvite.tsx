@@ -6,7 +6,7 @@ import type { Group } from './group';
 import { GroupSlip } from './GroupSlip';
 import { isSigned, NO_INK, SignaturePad } from './Signature';
 import { useStore } from './store';
-import { Button, Field, Pill, Problem, Screen, T, useTask } from './ui';
+import { Button, Choice, Field, Problem, Screen, T, useTask } from './ui';
 
 export function GroupInvite({ group }: { group: Group }) {
   const { name: savedName, joinGroup } = useStore();
@@ -33,10 +33,7 @@ export function GroupInvite({ group }: { group: Group }) {
       <GroupSlip group={group} />
       <View style={{ gap: 8 }}>
         <T kind="label">Sen ne diyorsun?</T>
-        <View style={{ flexDirection: 'row', gap: 8 }}>
-          <Pill square label="Olur" on={yes === true} onPress={() => setYes(true)} />
-          <Pill square label="Olmaz" on={yes === false} onPress={() => setYes(false)} />
-        </View>
+        <Choice options={[[true, 'Olur'], [false, 'Olmaz']]} value={yes} onChange={setYes} />
       </View>
       <Field label="Adın" value={name} onChangeText={setName} maxLength={LIMITS.name} autoCorrect={false} />
       <SignaturePad title="Parmağınla imzala" ink={ink} onChange={setInk} onDrawing={setDrawing} />

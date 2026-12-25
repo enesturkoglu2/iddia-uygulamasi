@@ -1,13 +1,13 @@
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
-import { BetSlip, opinion } from '../../src/BetSlip';
+import { BetSlip, opinion, resultStamp, Sides } from '../../src/BetSlip';
 import { sharingEnabled } from '../../src/config';
 import { Countdown } from '../../src/Countdown';
 import { claimOf, disagreed, nameOf, other, statusOf, type Side, type StoredBet } from '../../src/domain';
 import { GroupScreen } from '../../src/GroupScreen';
 import { shareInvite } from '../../src/invite';
-import { isSigned, NO_INK, SignaturePad, SignatureView, type Ink } from '../../src/Signature';
+import { isSigned, NO_INK, SignaturePad, type Ink } from '../../src/Signature';
 import { perspective, useStore } from '../../src/store';
 import { dative, genitive } from '../../src/turkce';
 import { Button, ConfirmLink, LinkButton, Problem, Screen, T, useTask } from '../../src/ui';
@@ -35,6 +35,7 @@ export default function BetScreen() {
   const status = statusOf(bet, today);
   const signing = friendSigning && status === 'waiting';
   const signature = (side: Side) => (side === 'a' ? bet.a : bet.b)?.signature ?? null;
+  const yes = (side: Side) => (side === 'a') === bet.aYes;
   const early = status === 'due' && bet.date > today;
 
   return (
@@ -56,16 +57,18 @@ export default function BetScreen() {
         // İmza sırası arkadaştayken kağıt onun gözünden yazılır.
         sides={signing
           ? [['Sen', opinion(!bet.aYes, true)], [bet.a.name, opinion(bet.aYes, false)]]
-          : [['Sen', opinion((me === 'a') === bet.aYes, true)], [friend, opinion((them === 'a') === bet.aYes, false)]]}
-        stamp={status === 'done' ? (iWon ? 'Kazandın' : 'Kaybettin') : null}
+          : undefined}
+        stamp={status === 'done' ? resultStamp(!!iWon) : null}
       >
         {signing ? (
           <SignaturePad title={`${friend}, parmağınla imzala`} ink={ink} onChange={setInk} onDrawing={setDrawing} />
         ) : (
-          <View style={{ flexDirection: 'row', gap: 16 }}>
-            <SignatureView path={signature(me)} name="Sen" />
-            <SignatureView path={signature(them)} name={friend} />
-          </View>
+          <Sides
+            columns={[me, them].map((side) => ({
+              yes: yes(side), title: opinion(yes(side), side === me),
+              signers: [{ id: side, name: side === me ? 'Sen' : friend, signature: signature(side) }],
+            }))}
+          />
         )}
       </BetSlip>
       {bet.b ? <LinkButton label="İddia kartını paylaş" onPress={() => router.push({ pathname: '/kart/[id]', params: { id: bet.id } })} /> : null}

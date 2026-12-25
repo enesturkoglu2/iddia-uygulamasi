@@ -7,8 +7,7 @@ import { DateField } from '../src/DateField';
 import { addDays, draftProblem, LIMITS, nameOf, type Draft } from '../src/domain';
 import { isSigned, NO_INK, SignaturePad } from '../src/Signature';
 import { perspective, useStore } from '../src/store';
-import { color } from '../src/theme';
-import { Button, Field, Pill, Problem, Screen, T, useTask } from '../src/ui';
+import { Button, Choice, Field, Pill, Problem, Screen, T, useTask } from '../src/ui';
 
 export default function NewBet() {
   const { name, uid, bets, today, create, createGroup } = useStore();
@@ -53,7 +52,6 @@ export default function NewBet() {
   return (
     <Screen
       title="Yeni iddia"
-      background={color.white}
       footer={
         <>
           {problem && (draft.text || draft.stake || draft.friendName) ? <T kind="small">{problem}</T> : null}
@@ -64,19 +62,13 @@ export default function NewBet() {
       <Stack.Screen options={{ gestureEnabled: true }} />
       <Field label="İddia ne?" multiline maxLength={LIMITS.text} placeholder="Fenerbahçe bu sene şampiyon olur"
         value={draft.text} onChangeText={(text) => set({ text: text.replace(/\n/g, ' ') })} />
-      <View style={{ flexDirection: 'row', gap: 8 }}>
-        <Pill square label="Ben olur diyorum" on={draft.aYes} onPress={() => set({ aYes: true })} />
-        <Pill square label="Ben olmaz diyorum" on={!draft.aYes} onPress={() => set({ aYes: false })} />
-      </View>
+      <Choice options={[[true, 'Ben olur diyorum'], [false, 'Ben olmaz diyorum']]} value={draft.aYes} onChange={(aYes) => set({ aYes })} />
       <Field label="Neyine? Kaybeden ne yapacak?" maxLength={LIMITS.stake} placeholder="Kaybeden kebap ısmarlar"
         value={draft.stake} onChangeText={(stake) => set({ stake })} />
       {sharingEnabled ? (
         <View style={{ gap: 8 }}>
           <T kind="label">Kaç kişisiniz?</T>
-          <View style={{ flexDirection: 'row', gap: 8 }}>
-            <Pill square label="İki kişiyiz" on={!draft.group} onPress={() => set({ group: false })} />
-            <Pill square label="Grubuz" on={draft.group} onPress={() => set({ group: true })} />
-          </View>
+          <Choice options={[[false, 'İki kişiyiz'], [true, 'Grubuz']]} value={draft.group} onChange={(group) => set({ group })} />
           {draft.group ? <T kind="small">İmzalayınca bir link çıkar. Linki gruba at, herkes tarafını seçip imzalasın.</T> : null}
         </View>
       ) : null}

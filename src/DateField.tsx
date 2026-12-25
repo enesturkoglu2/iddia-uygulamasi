@@ -3,7 +3,7 @@ import { Platform, Pressable, View } from 'react-native';
 import { fromIso, toIso } from './domain';
 import { color } from './theme';
 import { formatDate } from './turkce';
-import { T } from './ui';
+import { inputStyle, T } from './ui';
 
 export type DateFieldProps = { label: string; hint: string; value: string; min: string; onChange: (iso: string) => void };
 
@@ -19,7 +19,7 @@ export function DateField({ label, hint, value, min, onChange }: DateFieldProps)
         <Pressable
           accessibilityRole="button"
           onPress={() => DateTimePickerAndroid.open(common)}
-          style={{ minHeight: 50, borderWidth: 2, borderColor: color.ink, borderRadius: 12, paddingHorizontal: 14, justifyContent: 'center' }}
+          style={[inputStyle, { justifyContent: 'center' }]}
         >
           <T>{formatDate(value)}</T>
         </Pressable>

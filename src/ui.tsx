@@ -33,15 +33,21 @@ export function Button({ label, onPress, disabled, tone = 'blue', style }: Butto
       onPress={onPress}
       style={({ pressed }) => [
         styles.button,
-        outline ? styles.outline : { backgroundColor: disabled ? color.disabled : color[tone as 'blue' | 'ink'] },
-        pressed && { opacity: 0.8 },
+        disabled ? { backgroundColor: color.disabled } : outline ? styles.outline : FILLS[tone as 'blue' | 'ink'],
+        pressed && styles.pressed,
         style,
       ]}
     >
-      <Text style={[styles.buttonText, { color: outline ? color.ink : color.white }]}>{label}</Text>
+      <Text style={[styles.buttonText, { color: disabled ? color.disabledText : outline ? color.ink : color.white }]}>{label}</Text>
     </Pressable>
   );
 }
+
+/** Altındaki koyu çizgi, düğmeyi basılabilir gösterir. */
+const FILLS = {
+  blue: { backgroundColor: color.blue, borderBottomColor: color.blueShade },
+  ink: { backgroundColor: color.ink, borderBottomColor: '#000000' },
+};
 
 export function LinkButton({ label, onPress, tone = color.blue }: { label: string; onPress: () => void; tone?: string }) {
   return (
@@ -63,20 +69,40 @@ export function ConfirmLink({ label, confirm, onConfirm }: { label: string; conf
   );
 }
 
-export function Pill({ label, on, onPress, square }: { label: string; on: boolean; onPress: () => void; square?: boolean }) {
+export function Pill({ label, on, onPress }: { label: string; on: boolean; onPress: () => void }) {
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityState={{ selected: on }}
       onPress={onPress}
-      style={[styles.pill, square && styles.pillSquare, on && { backgroundColor: color.ink }]}
+      style={[styles.pill, on && { backgroundColor: color.ink, borderColor: color.ink }]}
     >
       <Text style={{ fontFamily: font.semibold, fontSize: 16, color: on ? color.white : color.ink, textAlign: 'center' }}>{label}</Text>
     </Pressable>
   );
 }
 
+type ChoiceProps<V> = { options: [value: V, label: string][]; value: V | null; onChange: (value: V) => void };
+
+/** Yan yana seçenekler, seçili olan öne çıkar. */
+export function Choice<V>({ options, value, onChange }: ChoiceProps<V>) {
+  return (
+    <View style={styles.choice}>
+      {options.map(([v, label]) => {
+        const on = v === value;
+        return (
+          <Pressable key={label} accessibilityRole="button" accessibilityState={{ selected: on }} onPress={() => onChange(v)}
+            style={[styles.option, on && { backgroundColor: color.ink }]}>
+            <Text style={[styles.optionText, { color: on ? color.white : color.ink }]}>{label}</Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
 export function Field({ label, hint, ...input }: TextInputProps & { label: string; hint?: string }) {
+  const [focused, setFocused] = useState(false);
   return (
     <View style={{ gap: 8 }}>
       <T kind="label">{label}</T>
@@ -84,7 +110,9 @@ export function Field({ label, hint, ...input }: TextInputProps & { label: strin
         accessibilityLabel={label}
         placeholderTextColor={color.muted}
         {...input}
-        style={[styles.input, input.multiline && styles.inputBig, input.style]}
+        onFocus={(e) => { setFocused(true); input.onFocus?.(e); }}
+        onBlur={(e) => { setFocused(false); input.onBlur?.(e); }}
+        style={[inputStyle, input.multiline && styles.inputBig, focused && { borderColor: color.blue, outlineWidth: 0 }]}
       />
       {hint ? <T kind="small">{hint}</T> : null}
     </View>
@@ -160,21 +188,29 @@ export function Problem({ children }: { children: string | null }) {
   return children ? <T accessibilityLiveRegion="polite" style={{ color: color.red, fontFamily: font.semibold }}>{children}</T> : null;
 }
 
+/** Tarih kutusu da aynı görünür. */
+export const inputStyle = {
+  minHeight: 52, borderWidth: 2, borderColor: color.line, borderRadius: 14, paddingHorizontal: 14, backgroundColor: color.white,
+  fontFamily: font.body, fontSize: 16, color: color.ink,
+} as const;
+
 const styles = StyleSheet.create({
   // Bilgisayar tarayıcısında da telefon genişliğinde kalsın.
   column: { flex: 1, width: '100%', maxWidth: 520, alignSelf: 'center' },
   header: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 12, paddingBottom: 8 },
   back: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   footer: { paddingHorizontal: 20, paddingTop: 12, gap: 12 },
-  button: { minHeight: 56, borderRadius: 28, paddingHorizontal: 20, paddingVertical: 12, alignItems: 'center', justifyContent: 'center' },
-  outline: { borderWidth: 2, borderColor: color.ink },
+  button: {
+    minHeight: 58, borderRadius: 18, borderBottomWidth: 4, borderBottomColor: 'transparent', paddingHorizontal: 20, paddingVertical: 11,
+    alignItems: 'center', justifyContent: 'center',
+  },
+  outline: { borderWidth: 2, borderBottomWidth: 4, borderColor: color.ink, borderBottomColor: color.ink },
+  pressed: { transform: [{ translateY: 2 }], opacity: 0.88 },
   buttonText: { fontFamily: font.bold, fontSize: 18, textAlign: 'center' },
   link: { minHeight: 44, justifyContent: 'center', alignSelf: 'flex-start' },
-  pill: { minHeight: 44, paddingHorizontal: 16, borderWidth: 2, borderColor: color.ink, borderRadius: 22, backgroundColor: color.white, justifyContent: 'center' },
-  pillSquare: { flex: 1, borderRadius: 12, paddingHorizontal: 8 },
-  input: {
-    minHeight: 50, borderWidth: 2, borderColor: color.ink, borderRadius: 12, paddingHorizontal: 14, backgroundColor: color.white,
-    fontFamily: font.body, fontSize: 16, color: color.ink,
-  },
-  inputBig: { minHeight: 76, paddingVertical: 12, textAlignVertical: 'top', fontFamily: font.heading, fontSize: 20 },
+  pill: { minHeight: 44, paddingHorizontal: 16, borderWidth: 2, borderColor: color.line, borderRadius: 22, backgroundColor: color.white, justifyContent: 'center' },
+  choice: { flexDirection: 'row', backgroundColor: color.white, borderRadius: 14, borderWidth: 2, borderColor: color.line, padding: 3, gap: 3 },
+  option: { flex: 1, minHeight: 44, borderRadius: 9, paddingHorizontal: 6, alignItems: 'center', justifyContent: 'center' },
+  optionText: { fontFamily: font.semibold, fontSize: 16, textAlign: 'center' },
+  inputBig: { minHeight: 84, paddingVertical: 12, textAlignVertical: 'top', fontFamily: font.heading, fontSize: 22, lineHeight: 28 },
 });

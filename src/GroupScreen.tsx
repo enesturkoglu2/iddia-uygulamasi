@@ -1,6 +1,8 @@
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
+import { Avatar } from './Avatar';
+import { resultStamp } from './BetSlip';
 import { Countdown } from './Countdown';
 import { canStart, groupStatus, iWonGroup, losersOf, namesOf, sideClaim, winnersOf, type Group } from './group';
 import { GroupSlip } from './GroupSlip';
@@ -28,7 +30,7 @@ export function GroupScreen({ group, uid }: { group: Group; uid: string }) {
           : null
       }
     >
-      <GroupSlip group={group} uid={uid} stamp={done ? (iWonGroup(group, uid) ? 'Kazandın' : 'Kaybettin') : null} />
+      <GroupSlip group={group} uid={uid} stamp={done ? resultStamp(iWonGroup(group, uid)) : null} />
       {done ? <Debts group={group} uid={uid} /> : null}
       {group.startedAt ? (
         <LinkButton label="İddia kartını paylaş" onPress={() => router.push({ pathname: '/kart/[id]', params: { id: group.id } })} />
@@ -121,6 +123,7 @@ function Debts({ group, uid }: { group: Group; uid: string }) {
       <View style={styles.paper}>
         {losersOf(group).map(([id, p], i) => (
           <View key={id} style={[styles.row, i > 0 && styles.line]}>
+            <Avatar name={p.name} size={36} />
             <T kind="label" style={{ flex: 1 }}>{id === uid ? 'Sen' : p.name}</T>
             {group.paid[id] ? <T kind="label" style={{ color: color.blue }}>Ödendi</T>
               : iWon ? <Pill label="Ödedi" on={busy} onPress={() => run(() => payGroup(group.id, id))} />
@@ -134,7 +137,7 @@ function Debts({ group, uid }: { group: Group; uid: string }) {
 }
 
 const styles = StyleSheet.create({
-  paper: { backgroundColor: color.white, borderRadius: 14, borderBottomWidth: 3, borderBottomColor: color.pinkShade },
+  paper: { backgroundColor: color.white, borderRadius: 16, borderBottomWidth: 3, borderBottomColor: color.pinkShade },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 18, paddingVertical: 8, minHeight: 60 },
   line: { borderTopWidth: 2, borderStyle: 'dashed', borderColor: color.pink },
 });
