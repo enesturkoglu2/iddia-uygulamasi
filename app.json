@@ -18,7 +18,7 @@
     "plugins": [
       "expo-router",
       "expo-font",
-      ["expo-splash-screen", { "image": "./assets/splash-icon.png", "imageWidth": 200, "backgroundColor": "#ffc2d1" }],
+      ["expo-splash-screen", { "image": "./assets/splash-icon.png", "imageWidth": 200, "backgroundColor": "#c9dcff" }],
       ["expo-notifications", { "defaultChannel": "hatirlatma" }],
       "@react-native-community/datetimepicker"
     ]

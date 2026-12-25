@@ -8,7 +8,7 @@ import { GroupSlip } from '../../src/GroupSlip';
 import { Logo } from '../../src/Logo';
 import { shareCard } from '../../src/shareCard';
 import { useStore } from '../../src/store';
-import { color, font, Ground, grounds } from '../../src/theme';
+import { color, defaultGround, font, Ground } from '../../src/theme';
 import { formatDate } from '../../src/turkce';
 import { Button, Problem, Screen, T, useTask } from '../../src/ui';
 
@@ -90,9 +90,9 @@ function CardScreen({ label, value, paid, children }: CardProps) {
     >
       <T>Bu resmi gruba at, herkes şahit olsun. İmzalarınız da resimde görünür.</T>
       {/* Paylaşılan kart, kişi hangi rengi seçerse seçsin uygulamanın kendi renginde. */}
-      <Ground value={grounds.pink}>
+      <Ground value={defaultGround}>
         {/* collapsable: Android görünmeyen kutuyu silerse resim çekilemez. */}
-        <View ref={card} collapsable={false} style={{ backgroundColor: grounds.pink.base }}>
+        <View ref={card} collapsable={false} style={{ backgroundColor: defaultGround.base }}>
           <View style={{ padding: 20, gap: 16 }}>
             <Logo size={24} />
             {children}
@@ -114,7 +114,7 @@ function CardScreen({ label, value, paid, children }: CardProps) {
 
 const styles = StyleSheet.create({
   band: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: color.ink, paddingHorizontal: 20, paddingVertical: 16 },
-  bandLabel: { color: grounds.pink.base, fontSize: 14, lineHeight: 18 },
+  bandLabel: { color: defaultGround.base, fontSize: 14, lineHeight: 18 },
   bandValue: { color: color.white, fontFamily: font.title, fontSize: 26, lineHeight: 31 },
   status: { color: color.white, fontFamily: font.bold, paddingHorizontal: 14, paddingVertical: 7, borderRadius: 18, overflow: 'hidden' },
 });

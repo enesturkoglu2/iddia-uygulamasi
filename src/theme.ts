@@ -12,14 +12,18 @@ export const color = {
   redPale: '#ffe8ec',
 };
 
-/** Arka plan ve ona uyan tonlar. İlki uygulamanın kendi rengi, diğerini isteyen seçer. */
+/** Seçilebilen arka planlar ve onlara uyan tonlar. */
 export const grounds = {
-  pink: { name: 'Pembe', base: '#ffc2d1', shade: '#e98fa6', line: '#a8758a', disabled: '#f2a5b9', disabledText: '#7a4256' },
   blue: { name: 'Açık mavi', base: '#c9dcff', shade: '#8fb0ea', line: '#6f82ad', disabled: '#a9c4f5', disabledText: '#3d4f7c' },
+  green: { name: 'Su yeşili', base: '#b9e6c9', shade: '#78bd92', line: '#5f8f72', disabled: '#93d0aa', disabledText: '#27573a' },
+  pink: { name: 'Pembe', base: '#ffc2d1', shade: '#e98fa6', line: '#a8758a', disabled: '#f2a5b9', disabledText: '#7a4256' },
 };
 export type GroundName = keyof typeof grounds;
 
-export const Ground = createContext<Omit<(typeof grounds)['pink'], 'name'>>(grounds.pink);
+/** Kimse seçim yapmadıysa görünen renk; paylaşılan kart da hep bu renkte. */
+export const defaultGround = grounds.blue;
+
+export const Ground = createContext(defaultGround);
 export const useGround = () => use(Ground);
 
 export const font = {

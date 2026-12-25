@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { View } from 'react-native';
 import { resetPassword } from '../src/remote';
 import { useStore } from '../src/store';
-import { color, grounds, type GroundName } from '../src/theme';
+import { color, grounds, useGround, type GroundName } from '../src/theme';
 import { Button, Choice, Field, LinkButton, Problem, Screen, T, useGoBack, useTask } from '../src/ui';
 
 const MIN_PASSWORD = 6;
@@ -87,12 +87,16 @@ function SignedIn({ email }: { email: string }) {
   );
 }
 
+const GROUND_OPTIONS = (Object.keys(grounds) as GroundName[]).map((key): [GroundName, string] => [key, grounds[key].name]);
+
 function GroundChoice() {
-  const { ground, setGround } = useStore();
+  const { setBackground } = useStore();
+  const ground = useGround();
+  const chosen = GROUND_OPTIONS.find(([key]) => grounds[key] === ground)![0];
   return (
     <View style={{ gap: 8, marginTop: 8 }}>
       <T kind="label">Arka plan rengi</T>
-      <Choice<GroundName> options={[['pink', grounds.pink.name], ['blue', grounds.blue.name]]} value={ground} onChange={setGround} />
+      <Choice options={GROUND_OPTIONS} value={chosen} onChange={setBackground} />
     </View>
   );
 }
